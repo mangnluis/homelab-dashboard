@@ -1,0 +1,28 @@
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+
+from . import models  # noqa: F401  (enregistre les tables)
+from .db import Base, engine
+from .routers import garmin, projects, tasks
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # Simple pour démarrer ; passer à Alembic quand le schéma se stabilise
+    Base.metadata.create_all(engine)
+    yield
+
+
+# Caddy retire le préfixe /api ; uvicorn --root-path /api garde la doc dispo sur /api/docs
+app = FastAPI(title="Homelab Dashboard API", lifespan=lifespan)
+
+
+@app.get("/health", tags=["system"])
+def health():
+    return {"status": "ok"}
+
+
+app.include_router(tasks.router)
+app.include_router(garmin.router)
+app.include_router(projects.router)
