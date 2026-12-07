@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from . import models  # noqa: F401  (enregistre les tables)
-from .db import Base, engine
+from .db import Base, add_missing_columns, engine
 from .routers import finance, garmin, leads, projects, sport, tasks
 
 
@@ -11,6 +11,7 @@ from .routers import finance, garmin, leads, projects, sport, tasks
 async def lifespan(_app: FastAPI):
     # Simple pour démarrer ; passer à Alembic quand le schéma se stabilise
     Base.metadata.create_all(engine)
+    add_missing_columns("leads", {"segment": "VARCHAR(60)", "naf": "VARCHAR(6)"})
     yield
 
 

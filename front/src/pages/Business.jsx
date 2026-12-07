@@ -15,11 +15,22 @@ export const LEAD_STATUS = {
 
 const ACTIVITY_KIND = { note: "Note", call: "Appel", email: "Mail", meeting: "RDV", status: "Statut" };
 
-const NAF_PRESETS = {
-  "68.31Z": "Agences immobilières",
-  "68.32A": "Administration d'immeubles (syndics)",
-  "68.20B": "Location de terrains et biens immo",
-};
+const CUSTOM = "__custom__";
+
+/** <select> des types de leads, groupés par secteur. */
+function SegmentSelect({ catalog, value, onChange, by = "naf", allowEmpty, allowCustom, className }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} className={className}>
+      {allowEmpty && <option value="">{allowEmpty}</option>}
+      {(catalog || []).map((g) => (
+        <optgroup key={g.group} label={g.group}>
+          {g.items.map((it) => <option key={it.naf} value={it[by]}>{it.label}</option>)}
+        </optgroup>
+      ))}
+      {allowCustom && <option value={CUSTOM}>Autre code NAF…</option>}
+    </select>
+  );
+}
 
 const HEADCOUNT = {
   "00": "0 salarié", "01": "1-2 sal.", "02": "3-5 sal.", "03": "6-9 sal.",
@@ -27,7 +38,7 @@ const HEADCOUNT = {
 };
 
 // ------------------------------------------------------------------ fiche lead
-function LeadDetail({ id, onChanged }) {
+function LeadDetail({ id, catalog, onChanged }) {
   const { data: lead, error, run } = useApi(() => api.getLead(id), [id]);
   const [note, setNote] = useState("");
   const [kind, setKind] = useState("note");
@@ -48,6 +59,12 @@ function LeadDetail({ id, onChanged }) {
         {lead.address || lead.city || ""}
         {lead.siren && <> · <a href={`https://annuaire-entreprises.data.gouv.fr/entreprise/${lead.siren}`} target="_blank" rel="noreferrer">SIREN {lead.siren}</a></>}
       </p>
+
+      <div className="row">
+        <span className="muted small">Type</span>
+        <SegmentSelect catalog={catalog} by="label" allowEmpty="Non classé" value={lead.segment || ""}
+          onChange={(v) => save(() => api.updateLead(id, { segment: v || null }))} />
+      </div>
 
       <form
         className="row wrap"
@@ -100,8 +117,11 @@ function LeadDetail({ id, onChanged }) {
 }
 
 // ------------------------------------------------------------------ recherche data.gouv
-function CompanySearch({ onAdded }) {
+function CompanySearch({ catalog, onAdded }) {
   const [form, setForm] = useState({ code_postal: "", departement: "", naf: "68.31Z", q: "" });
+  const [customNaf, setCustomNaf] = useState("");
+  const nafCode = form.naf === CUSTOM ? customNaf.trim().toUpperCase() : form.naf;
+  const nafLabel = (catalog || []).flatMap((g) => g.items).find((it) => it.naf === nafCode)?.label;
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [error, setError] = useState(null);
@@ -111,7 +131,7 @@ function CompanySearch({ onAdded }) {
     setBusy(true);
     setError(null);
     try {
-      setResult(await api.searchCompanies({ ...form, page: p }));
+      setResult(await api.searchCompanies({ ...form, naf: nafCode, page: p }));
       setPage(p);
     } catch (e) {
       setError(e.message);
@@ -125,6 +145,7 @@ function CompanySearch({ onAdded }) {
       await api.createLead({
         company: c.name, siren: c.siren, address: c.address, postal_code: c.postal_code,
         city: c.city, contact_name: c.directors[0]?.replace(/\s*\(.*\)$/, "") || null, source: "data.gouv",
+        naf: nafCode, segment: nafLabel || `Autre (${nafCode})`,
       });
       setResult((r) => ({ ...r, results: r.results.map((x) => (x.siren === c.siren ? { ...x, in_pipeline: true } : x)) }));
       onAdded();
@@ -141,16 +162,17 @@ function CompanySearch({ onAdded }) {
       <form className="row wrap" onSubmit={(e) => { e.preventDefault(); search(1); }}>
         <input placeholder="Code postal" inputMode="numeric" maxLength={5} value={form.code_postal} onChange={set("code_postal")} />
         <input placeholder="ou dépt." maxLength={3} value={form.departement} onChange={set("departement")} />
-        <select value={form.naf} onChange={set("naf")}>
-          {Object.entries(NAF_PRESETS).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-        </select>
+        <SegmentSelect catalog={catalog} value={form.naf} allowCustom onChange={(v) => setForm({ ...form, naf: v })} />
+        {form.naf === CUSTOM && (
+          <input placeholder="Code NAF (ex. 47.11B)" maxLength={6} value={customNaf} onChange={(e) => setCustomNaf(e.target.value)} />
+        )}
         <input placeholder="Mot-clé (optionnel)" value={form.q} onChange={set("q")} />
         <button type="submit" disabled={busy}>{busy ? "…" : "Chercher"}</button>
       </form>
       {error && <p className="error">{error}</p>}
       {result && (
         <>
-          <p className="muted small">{result.total} entreprises actives</p>
+          <p className="muted small">{result.total} entreprises actives{nafLabel ? ` · ${nafLabel}` : ""}</p>
           <ul className="list">
             {result.results.map((c) => (
               <li key={c.siren}>
@@ -184,12 +206,15 @@ function CompanySearch({ onAdded }) {
 // ------------------------------------------------------------------ page
 export default function Business() {
   const [filter, setFilter] = useState(null);
+  const [segment, setSegment] = useState("");
+  const catalog = useApi(() => api.leadSegments()).data;
   const [open, setOpen] = useState(null);
   const [showAdd, setShowAdd] = useState(false);
-  const [draft, setDraft] = useState({ company: "", city: "", contact_name: "", email: "" });
+  const emptyDraft = { company: "", segment: "", city: "", contact_name: "", email: "" };
+  const [draft, setDraft] = useState(emptyDraft);
 
   const stats = useApi(() => api.leadStats());
-  const leads = useApi(() => api.listLeads({ status: filter }), [filter]);
+  const leads = useApi(() => api.listLeads({ status: filter, segment }), [filter, segment]);
   const refresh = () => { stats.reload(); leads.reload(); };
 
   const today = todayIso();
@@ -202,7 +227,7 @@ export default function Business() {
     if (!draft.company.trim()) return;
     const payload = Object.fromEntries(Object.entries(draft).map(([k, v]) => [k, v.trim() || null]));
     leads.run(() => api.createLead(payload)).then((ok) => {
-      if (ok) { setDraft({ company: "", city: "", contact_name: "", email: "" }); setShowAdd(false); stats.reload(); }
+      if (ok) { setDraft(emptyDraft); setShowAdd(false); stats.reload(); }
     });
   };
 
@@ -225,9 +250,22 @@ export default function Business() {
           ))}
         </div>
 
+        {stats.data && Object.keys(stats.data.by_segment).length > 0 && (
+          <div className="row">
+            <select value={segment} onChange={(e) => setSegment(e.target.value)}>
+              <option value="">Tous les types</option>
+              {Object.entries(stats.data.by_segment).sort((a, b) => b[1] - a[1]).map(([s, n]) => (
+                <option key={s} value={s}>{s} ({n})</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {showAdd && (
           <form className="row wrap" onSubmit={addManual}>
-            {[["company", "Agence *"], ["city", "Ville"], ["contact_name", "Contact"], ["email", "Email"]].map(([k, ph]) => (
+            <SegmentSelect catalog={catalog} by="label" allowEmpty="Type de lead" value={draft.segment}
+              onChange={(v) => setDraft({ ...draft, segment: v })} />
+            {[["company", "Entreprise *"], ["city", "Ville"], ["contact_name", "Contact"], ["email", "Email"]].map(([k, ph]) => (
               <input key={k} placeholder={ph} value={draft[k]} onChange={(e) => setDraft({ ...draft, [k]: e.target.value })} />
             ))}
             <button type="submit">Ajouter</button>
@@ -248,6 +286,7 @@ export default function Business() {
                   <button className="lead-main" onClick={() => setOpen(open === l.id ? null : l.id)}>
                     <strong>{l.company}</strong>
                     <span className="muted small">
+                      {l.segment && <span className="tag tiny">{l.segment}</span>}{" "}
                       {l.city || "—"}
                       {l.next_action && <> · <span className={late ? "late" : ""}>{l.next_action}{l.next_action_date ? ` (${fmtDay(l.next_action_date)})` : ""}</span></>}
                     </span>
@@ -256,7 +295,7 @@ export default function Business() {
                     {Object.entries(LEAD_STATUS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
                   </select>
                 </div>
-                {open === l.id && <LeadDetail key={`${l.id}-${l.status}`} id={l.id} onChanged={refresh} />}
+                {open === l.id && <LeadDetail key={`${l.id}-${l.status}`} id={l.id} catalog={catalog} onChanged={refresh} />}
               </li>
             );
           })}
@@ -264,7 +303,7 @@ export default function Business() {
         {leads.data?.length === 0 && <p className="muted">Aucun lead{filter ? " dans ce statut" : ""}.</p>}
       </section>
 
-      <CompanySearch onAdded={refresh} />
+      <CompanySearch catalog={catalog} onAdded={refresh} />
 
       <section className="card">
         <div className="card-head"><h2>API d'import</h2></div>
@@ -274,8 +313,8 @@ export default function Business() {
         <pre className="code">{`curl -X POST http://optiplex/api/leads/ingest \\
   -H "X-API-Key: <ta clé>" \\
   -H "Content-Type: application/json" \\
-  -d '{"company":"Agence X","email":"contact@x.fr","city":"Boulogne"}'`}</pre>
-        <p className="small muted">Accepte un lead ou une liste. Les doublons (SIREN, email ou nom + code postal) sont ignorés.</p>
+  -d '{"company":"Agence X","naf":"68.31Z","email":"contact@x.fr"}'`}</pre>
+        <p className="small muted">Accepte un lead ou une liste. Le type est déduit du code NAF (ou passe <code>segment</code>). Les doublons (SIREN, email ou nom + code postal) sont ignorés.</p>
       </section>
     </div>
   );

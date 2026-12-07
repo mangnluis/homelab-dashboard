@@ -171,3 +171,5 @@ code { font-size: 0.85em; }
 .tone-good { background: var(--good); }
 .tone-warning { background: var(--warning); }
 .goal { align-items: flex-start !important; }
+
+.tag.tiny { font-size: 0.7rem; padding: 1px 8px; }

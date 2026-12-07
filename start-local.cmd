@@ -31,7 +31,7 @@ powershell -NoProfile -Command "$r = Get-Content $env:TEMP\homelab-search.json -
 echo.
 echo === 4/4 Commit git ===
 git add .
-git commit -m "Sport, business et finances"
+git commit -m "Mise a jour du dashboard"
 
 start http://localhost
 echo.

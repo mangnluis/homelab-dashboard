@@ -40,6 +40,7 @@ export const api = {
   // Business
   listLeads: (params = {}) => request("/leads" + qs(params)),
   leadStats: () => request("/leads/stats"),
+  leadSegments: () => request("/leads/segments"),
   getLead: (id) => request(`/leads/${id}`),
   createLead: (data) => request("/leads", json("POST", data)),
   updateLead: (id, data) => request(`/leads/${id}`, json("PATCH", data)),

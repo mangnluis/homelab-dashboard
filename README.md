@@ -49,6 +49,15 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 | **Business** | Pipeline de leads (statuts, prochaine action, historique), recherche d'agences via l'API Recherche d'entreprises (data.gouv), API d'import `POST /api/leads/ingest` |
 | **Finances** | Saisie mensuelle des soldes, épargne moyenne, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
 
+### Connexion Garmin
+
+Une seule fois, après `docker compose up` : double-clic sur `garmin-login.cmd` (ou `docker compose run --rm worker python -m app.garmin_login`).
+Le script demande email, mot de passe et code MFA ; seuls des jetons de session sont enregistrés (volume `garmin_tokens`), le worker les rafraîchit tout seul.
+
+### Types de leads
+
+~60 types reliés à un code NAF (`api/app/services/naf.py`) : immobilier, juridique & finance, santé, artisans & BTP, commerce & restauration, beauté, auto, services B2B, loisirs & tourisme. Le type sert à la recherche data.gouv et au filtre du pipeline ; `GET /api/leads/segments` renvoie le catalogue.
+
 ### API d'import de leads
 
 ```bash
@@ -80,7 +89,8 @@ caddy/        Caddyfile
 - [x] Sport : forme du jour, séances de salle, préparation rando
 - [x] Business : pipeline, recherche data.gouv, API d'import
 - [x] Finances : soldes mensuels, projection, objectifs
-- [ ] Tester la synchro Garmin avec mes identifiants
+- [x] Connexion Garmin par jetons (garminconnect 0.3, MFA)
+- [x] Types de leads (catalogue NAF)
 - [ ] Projets dev : prochaines étapes éditables
 - [ ] Alembic pour les migrations
 - [ ] CI/CD GitHub Actions → GHCR → déploiement via Tailscale

@@ -3,7 +3,11 @@ import { fmtNum } from "../format";
 /** Tuiles du jour : pas, sommeil, FC repos, Body Battery. */
 export default function GarminToday({ day }) {
   if (!day) {
-    return <p className="muted">Pas encore de données Garmin aujourd'hui.</p>;
+    return (
+      <p className="muted small">
+        Pas de données Garmin aujourd'hui. Si ce n'est pas encore fait, lance <code>garmin-login.cmd</code> à la racine du repo.
+      </p>
+    );
   }
   return (
     <div className="tiles">

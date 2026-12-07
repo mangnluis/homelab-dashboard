@@ -85,6 +85,8 @@ class Lead(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     company: Mapped[str] = mapped_column(String(200))
     siren: Mapped[str | None] = mapped_column(String(9), unique=True, default=None)
+    segment: Mapped[str | None] = mapped_column(String(60), default=None)  # type de lead
+    naf: Mapped[str | None] = mapped_column(String(6), default=None)
     contact_name: Mapped[str | None] = mapped_column(String(150), default=None)
     email: Mapped[str | None] = mapped_column(String(200), default=None)
     phone: Mapped[str | None] = mapped_column(String(40), default=None)

@@ -107,11 +107,14 @@ class ProjectOut(ProjectIn):
 # ================================================================ Business / Leads
 LeadStatus = Literal["new", "contacted", "follow_up", "meeting", "proposal", "won", "lost"]
 EMAIL_PATTERN = r"^[^@\s]+@[^@\s]+\.[^@\s]+$"
+NAF_PATTERN = r"^\d{2}\.\d{2}[A-Z]$"
 
 
 class LeadFields(BaseModel):
     company: str = Field(min_length=1, max_length=200)
     siren: str | None = Field(default=None, pattern=r"^\d{9}$")
+    segment: str | None = Field(default=None, max_length=60)
+    naf: str | None = Field(default=None, pattern=NAF_PATTERN)
     contact_name: str | None = Field(default=None, max_length=150)
     email: str | None = Field(default=None, max_length=200, pattern=EMAIL_PATTERN)
     phone: str | None = Field(default=None, max_length=40)
@@ -137,6 +140,7 @@ class LeadIngest(LeadFields):
 
 class LeadUpdate(BaseModel):
     company: str | None = Field(default=None, min_length=1, max_length=200)
+    segment: str | None = Field(default=None, max_length=60)
     contact_name: str | None = Field(default=None, max_length=150)
     email: str | None = Field(default=None, max_length=200, pattern=EMAIL_PATTERN)
     phone: str | None = Field(default=None, max_length=40)
@@ -182,6 +186,17 @@ class LeadStats(BaseModel):
     total: int
     due: int
     by_status: dict[str, int]
+    by_segment: dict[str, int]
+
+
+class SegmentItem(BaseModel):
+    naf: str
+    label: str
+
+
+class SegmentGroup(BaseModel):
+    group: str
+    items: list[SegmentItem]
 
 
 class IngestResult(BaseModel):

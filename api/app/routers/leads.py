@@ -21,7 +21,9 @@ from ..schemas import (
     LeadStats,
     LeadStatus,
     LeadUpdate,
+    SegmentGroup,
 )
+from ..services import naf
 from ..services.companies import CompanySearchError, search_companies
 
 router = APIRouter(prefix="/leads", tags=["leads"])
@@ -53,6 +55,13 @@ def _find_duplicate(db: Session, data: LeadIn | LeadIngest) -> Lead | None:
     )
 
 
+def _with_segment(data: dict) -> dict:
+    """Déduit le type de lead du code NAF quand il n'est pas fourni."""
+    if not data.get("segment") and data.get("naf"):
+        data["segment"] = naf.segment_for(data["naf"])
+    return data
+
+
 def require_api_key(x_api_key: str | None = Header(default=None)):
     expected = config.leads_api_key()
     if not expected:
@@ -65,12 +74,15 @@ def require_api_key(x_api_key: str | None = Header(default=None)):
 @router.get("", response_model=list[LeadOut])
 def list_leads(
     status: LeadStatus | None = None,
+    segment: str | None = Query(default=None, max_length=60),
     q: str | None = Query(default=None, max_length=100),
     db: Session = Depends(get_db),
 ):
     stmt = select(Lead)
     if status:
         stmt = stmt.where(Lead.status == status)
+    if segment:
+        stmt = stmt.where(Lead.segment == segment)
     if q:
         like = f"%{q.lower()}%"
         stmt = stmt.where(or_(func.lower(Lead.company).like(like), func.lower(Lead.city).like(like)))
@@ -87,7 +99,21 @@ def stats(db: Session = Depends(get_db)):
         )
     )
     by_status = {s: n for s, n in rows}
-    return {"total": sum(by_status.values()), "due": due or 0, "by_status": by_status}
+    seg_rows = db.execute(
+        select(Lead.segment, func.count()).where(Lead.segment.is_not(None)).group_by(Lead.segment)
+    ).all()
+    return {
+        "total": sum(by_status.values()),
+        "due": due or 0,
+        "by_status": by_status,
+        "by_segment": {s: n for s, n in seg_rows},
+    }
+
+
+@router.get("/segments", response_model=list[SegmentGroup])
+def segments():
+    """Catalogue des types de leads, par secteur, avec leur code NAF."""
+    return naf.grouped()
 
 
 @router.get("/search-companies", response_model=CompanySearchOut)
@@ -124,7 +150,7 @@ def get_lead(lead_id: int, db: Session = Depends(get_db)):
 def create_lead(payload: LeadIn, db: Session = Depends(get_db)):
     if dup := _find_duplicate(db, payload):
         raise HTTPException(409, f"Déjà dans le pipeline (lead #{dup.id})")
-    lead = Lead(**payload.model_dump())
+    lead = Lead(**_with_segment(payload.model_dump()))
     db.add(lead)
     try:
         db.commit()
@@ -146,7 +172,7 @@ def ingest(payload: list[LeadIngest] | LeadIngest, db: Session = Depends(get_db)
         if _find_duplicate(db, item):
             skipped += 1
             continue
-        lead = Lead(**item.model_dump(), status="new")
+        lead = Lead(**_with_segment(item.model_dump()), status="new")
         db.add(lead)
         db.flush()
         created.append(lead)

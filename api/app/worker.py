@@ -24,18 +24,32 @@ ACTIVITY_DAYS, ACTIVITY_BACKFILL = 14, 365
 
 
 # ---------- Garmin ----------
+TOKENSTORE = os.getenv("GARMIN_TOKENSTORE", "/data/garmin")
+
+
+def garmin_configured() -> bool:
+    """Jetons créés par `python -m app.garmin_login`, ou identifiants dans .env."""
+    has_tokens = os.path.isdir(TOKENSTORE) and any(os.scandir(TOKENSTORE))
+    has_creds = bool(os.getenv("GARMIN_EMAIL") and os.getenv("GARMIN_PASSWORD"))
+    return has_tokens or has_creds
+
+
 def _garmin_client():
     from garminconnect import Garmin
 
-    email, password = os.getenv("GARMIN_EMAIL"), os.getenv("GARMIN_PASSWORD")
-    tokenstore = os.getenv("GARMIN_TOKENSTORE", "/data/garmin")
-    client = Garmin(email, password)
-    try:
-        client.login(tokenstore)  # réutilise les tokens sauvegardés
-    except Exception:
-        client.login()
-        client.garth.dump(tokenstore)
+    # garminconnect >= 0.3 : charge les jetons du tokenstore (et les rafraîchit) ;
+    # sinon se connecte avec les identifiants et enregistre de nouveaux jetons.
+    client = Garmin(os.getenv("GARMIN_EMAIL") or None, os.getenv("GARMIN_PASSWORD") or None)
+    client.login(TOKENSTORE)
     return client
+
+
+def _save_tokens(client):
+    """Persiste les jetons éventuellement rafraîchis pendant la synchro."""
+    try:
+        client.client.dump(TOKENSTORE)
+    except Exception as exc:
+        log.debug("Jetons Garmin non réenregistrés : %s", exc)
 
 
 def _day_summary(client, day: date) -> GarminDaily:
@@ -77,8 +91,8 @@ def _to_activity(a: dict) -> GarminActivity:
 
 
 def sync_garmin():
-    if not (os.getenv("GARMIN_EMAIL") and os.getenv("GARMIN_PASSWORD")):
-        log.info("Garmin non configuré (GARMIN_EMAIL/PASSWORD), synchro ignorée")
+    if not garmin_configured():
+        log.info("Garmin non connecté : lance garmin-login.cmd (ou python -m app.garmin_login)")
         return
     try:
         client = _garmin_client()
@@ -96,6 +110,7 @@ def sync_garmin():
             for a in raw:
                 db.merge(_to_activity(a))
             db.commit()
+        _save_tokens(client)
         log.info("Garmin : %s jours et %s activités synchronisés", n_days, len(raw))
     except Exception:
         log.exception("Échec de la synchro Garmin")
