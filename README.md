@@ -58,6 +58,13 @@ sudo bash deploy/install-ubuntu.sh    # Docker, Tailscale, SSH, .env, démarrage
 bash deploy/garmin-login.sh           # connexion Garmin (une fois)
 ```
 
+**Accès téléphone et PC, 24/24**
+
+1. Tailscale installé et connecté au même compte sur l'OptiPlex, le téléphone et le PC.
+2. Sur l'OptiPlex : `sudo bash deploy/enable-https.sh` → affiche `https://<machine>.<tailnet>.ts.net`.
+3. Téléphone : ouvrir cette adresse puis « Ajouter à l'écran d'accueil » (l'app s'ouvre sans barre de navigateur). Activer le VPN Tailscale « toujours actif » (Android) ou « Connect on demand » (iOS).
+4. PC : épingler l'adresse (Chrome/Edge : « Installer l'application »).
+
 **Reprendre les données du PC** : `export-data.cmd` sur le PC, puis
 `scp backups\pc-export.dump louis@optiplex:~/homelab-dashboard/backups/` et
 `bash deploy/restore.sh backups/pc-export.dump` sur le serveur.

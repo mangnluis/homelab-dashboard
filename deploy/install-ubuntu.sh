@@ -101,6 +101,7 @@ Installation terminée.
 Étapes restantes :
   1. Connexion Garmin (une fois)    : bash deploy/garmin-login.sh
   2. Reprendre les données du PC    : bash deploy/restore.sh backups/<fichier>.dump
-  3. Déconnecte-toi / reconnecte-toi pour utiliser docker sans sudo.
-  4. BIOS de l'OptiPlex : "AC Recovery" sur "Power On" (redémarrage après coupure).
+  3. Adresse HTTPS pour téléphone/PC : sudo bash deploy/enable-https.sh
+  4. Déconnecte-toi / reconnecte-toi pour utiliser docker sans sudo.
+  5. BIOS de l'OptiPlex : "AC Recovery" sur "Power On" (redémarrage après coupure).
 EOF
