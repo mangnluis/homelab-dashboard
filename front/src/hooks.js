@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 
-/** Charge une donnée depuis l'API, avec rechargement et gestion d'erreur. */
-export function useApi(fetcher, deps = []) {
+/**
+ * Charge une donnée depuis l'API, avec rechargement et gestion d'erreur.
+ * `refreshMinutes` : recharge périodiquement et au retour sur l'onglet (vues en
+ * lecture seule uniquement, pour ne pas écraser une saisie en cours).
+ */
+export function useApi(fetcher, deps = [], { refreshMinutes = 0 } = {}) {
   const [data, setData] = useState(null);
   const [error, setError] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -23,6 +27,17 @@ export function useApi(fetcher, deps = []) {
   useEffect(() => {
     reload();
   }, [reload]);
+
+  useEffect(() => {
+    if (!refreshMinutes) return undefined;
+    const onVisible = () => document.visibilityState === "visible" && reload();
+    const timer = setInterval(onVisible, refreshMinutes * 60_000);
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [reload, refreshMinutes]);
 
   /** Exécute une action (POST/PATCH...) puis recharge. */
   const run = useCallback(

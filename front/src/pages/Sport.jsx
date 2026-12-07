@@ -1,36 +1,57 @@
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtDateTime, fmtDay, fmtNum } from "../format";
-import { BarChart } from "../components/charts.jsx";
+import { fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace } from "../format";
+import { BarChart, LineChart, ProgressBar, SegmentBar, StackedBars } from "../components/charts.jsx";
 import GarminToday from "../components/Garmin.jsx";
 
+// Rampes ordinales (une teinte, clair = plus intense sur fond sombre) — validées
+const SLEEP_SERIES = [
+  { name: "Profond", color: "#1757ac" },
+  { name: "Léger", color: "#338ced" },
+  { name: "Paradoxal", color: "#84b9f3" },
+  { name: "Éveillé", color: "#cce3fd" },
+];
+const ZONE_SERIES = [
+  { name: "Z1", color: "#1757ac" }, { name: "Z2", color: "#257de0" }, { name: "Z3", color: "#519ced" },
+  { name: "Z4", color: "#84b9f3" }, { name: "Z5", color: "#cce3fd" },
+];
+
+const TONE_ICON = { good: "✓", warning: "!", critical: "✕", info: "i", neutral: "?" };
 const READINESS = {
   green: { icon: "✓", tone: "good" },
   orange: { icon: "!", tone: "warning" },
   red: { icon: "✕", tone: "critical" },
   unknown: { icon: "?", tone: "neutral" },
 };
-
 const ACTIVITY_LABELS = {
-  strength_training: "Muscu",
-  fitness_equipment: "Salle",
-  indoor_cardio: "Cardio",
-  hiit: "HIIT",
-  hiking: "Rando",
-  walking: "Marche",
-  running: "Course",
-  trail_running: "Trail",
-  cycling: "Vélo",
+  strength_training: "Muscu", fitness_equipment: "Salle", indoor_cardio: "Cardio", hiit: "HIIT",
+  hiking: "Rando", walking: "Marche", running: "Course", trail_running: "Trail",
+  treadmill_running: "Tapis", cycling: "Vélo",
 };
+
+// ------------------------------------------------------------------ petits composants
+function Status({ tone, children }) {
+  return (
+    <div className={`status status-${tone}`}>
+      <span className="status-icon" aria-hidden="true">{TONE_ICON[tone] || "?"}</span>
+      <strong>{children}</strong>
+    </div>
+  );
+}
+
+function Tile({ label, value, sub }) {
+  return (
+    <div className="tile">
+      <span>{label}</span>
+      <strong>{value}</strong>
+      {sub && <span className="small">{sub}</span>}
+    </div>
+  );
+}
 
 export function ReadinessBadge({ readiness }) {
   const r = READINESS[readiness.level];
-  return (
-    <div className={`status status-${r.tone}`}>
-      <span className="status-icon" aria-hidden="true">{r.icon}</span>
-      <strong>{readiness.label}</strong>
-    </div>
-  );
+  return <Status tone={r.tone}>{readiness.label}</Status>;
 }
 
 export function GymProgress({ done, goal }) {
@@ -38,51 +59,328 @@ export function GymProgress({ done, goal }) {
     <div className="gym-progress">
       <strong className="hero-number">{done}<span className="muted"> / {goal}</span></strong>
       <div className="pips" aria-label={`${done} séances sur ${goal}`}>
-        {Array.from({ length: goal }, (_, i) => (
-          <span key={i} className={`pip ${i < done ? "on" : ""}`} />
-        ))}
+        {Array.from({ length: goal }, (_, i) => <span key={i} className={`pip ${i < done ? "on" : ""}`} />)}
       </div>
     </div>
   );
 }
 
+const signed = (v, unit = "") => (v > 0 ? `+${fmtNum(v)}${unit}` : `${fmtNum(v)}${unit}`);
+
+// ------------------------------------------------------------------ sections
+function FormCard({ readiness, gym, today }) {
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Forme du jour</h2></div>
+      {readiness.available ? (
+        <>
+          <div className="row-between">
+            <strong className="hero-number">{readiness.score}<span className="muted small"> /100</span></strong>
+            <Status tone={readiness.tone}>{readiness.level}</Status>
+          </div>
+          <p className="muted small">
+            Training Readiness{readiness.feedback ? ` · ${readiness.feedback}` : ""}
+            {readiness.recovery_hours ? ` · récup restante ${readiness.recovery_hours} h` : ""}
+          </p>
+          <div className="factors">
+            {readiness.factors.map((f) => (
+              <div key={f.label} className="factor">
+                <span className="small">{f.label}</span>
+                <ProgressBar value={f.pct / 100} tone={f.pct >= 70 ? "good" : f.pct >= 40 ? "warning" : "critical"} />
+                <span className="small muted">{f.pct} %</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : (
+        <p className="muted small">Training Readiness pas encore calculée aujourd'hui (elle arrive après le réveil).</p>
+      )}
+      <div className="divider" />
+      <p className="small muted">Salle ce soir ?</p>
+      <ReadinessBadge readiness={gym} />
+      <GarminToday day={today} />
+    </section>
+  );
+}
+
+function InsightsCard({ insights }) {
+  return (
+    <section className="card">
+      <div className="card-head"><h2>À retenir</h2></div>
+      {insights.length === 0 && <p className="muted">Rien à signaler, tout est dans tes moyennes.</p>}
+      <ul className="insights">
+        {insights.map((i) => (
+          <li key={i.text} className={`insight insight-${i.tone}`}>
+            <span className="status-icon" aria-hidden="true">{TONE_ICON[i.tone]}</span>
+            <span>{i.text}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function SleepCard({ sleep }) {
+  if (!sleep.last) return null;
+  const eff = sleep.evening_effect;
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Sommeil</h2><span className="muted small">nuit du {fmtDay(sleep.last.day)}</span></div>
+      <div className="tiles three">
+        <Tile label="Score" value={sleep.last.score ?? "—"} sub={sleep.score_avg_7 ? `moy. 7 j : ${sleep.score_avg_7}` : null} />
+        <Tile label="Durée" value={fmtHours(sleep.last.hours)} sub={`moy. 7 j : ${fmtHours(sleep.avg_7)}`} />
+        <Tile label="Coucher moyen" value={sleep.bedtime_avg || "—"}
+          sub={sleep.bedtime_regularity_min != null ? `±${sleep.bedtime_regularity_min} min` : null} />
+      </div>
+      <StackedBars
+        data={sleep.nights.map((n) => ({ key: n.day, label: `Nuit du ${fmtDay(n.day)}${n.score ? ` · score ${n.score}` : ""}`, values: [n.deep, n.light, n.rem, n.awake] }))}
+        series={SLEEP_SERIES}
+        format={fmtHours}
+      />
+      <ul className="facts">
+        <li>Moyenne 30 j : <strong>{fmtHours(sleep.avg_30)}</strong> / objectif {sleep.goal_h} h</li>
+        {sleep.debt_7d_h != null && (
+          <li>{sleep.debt_7d_h > 0 ? "Dette" : "Avance"} sur 7 j : <strong>{fmtHours(Math.abs(sleep.debt_7d_h))}</strong></li>
+        )}
+        {eff.n_after >= 3 && eff.n_other >= 3 && (
+          <li>Score après une séance le soir : <strong>{eff.after_evening}</strong> vs <strong>{eff.other}</strong> les autres nuits</li>
+        )}
+      </ul>
+    </section>
+  );
+}
+
+function RecoveryCard({ recovery }) {
+  const lastBB = recovery.body_battery[recovery.body_battery.length - 1];
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Récupération</h2>
+        {recovery.hrv_status && <span className="tag">VFC {recovery.hrv_status.toLowerCase()}</span>}
+      </div>
+      {recovery.hrv.length > 0 && (
+        <>
+          <p className="small muted">VFC nocturne (ms), zone bleue = ta plage habituelle</p>
+          <LineChart
+            points={recovery.hrv.map((h) => ({ x: h.day, y: h.value, low: h.low, high: h.high }))}
+            zeroBased={false} height={170} ariaLabel="VFC nocturne sur 30 jours"
+            format={(v) => `${Math.round(v)} ms`} formatX={fmtDay} formatTick={(v) => Math.round(v)}
+          />
+        </>
+      )}
+      {recovery.rhr.length > 0 && (
+        <>
+          <p className="small muted">FC au repos (bpm) · moyenne 30 j : {fmtNum(recovery.rhr_avg_30)}</p>
+          <LineChart
+            points={recovery.rhr.map((r) => ({ x: r.day, y: r.value }))}
+            refs={recovery.rhr_avg_30 ? [{ y: recovery.rhr_avg_30, label: "moy." }] : []}
+            zeroBased={false} height={140} ariaLabel="FC au repos sur 30 jours"
+            format={(v) => `${Math.round(v)} bpm`} formatX={fmtDay} formatTick={(v) => Math.round(v)}
+          />
+        </>
+      )}
+      <div className="tiles">
+        <Tile label="Body Battery max" value={fmtNum(lastBB?.high)} sub={lastBB ? `min ${fmtNum(lastBB.low)}` : null} />
+        <Tile label="Rechargé / dépensé" value={lastBB ? `+${fmtNum(lastBB.charged)} / −${fmtNum(lastBB.drained)}` : "—"} />
+        <Tile label="SpO2 nuit (7 j)" value={fmtNum(recovery.spo2_avg_7, " %")} />
+        <Tile label="Respiration (7 j)" value={fmtNum(recovery.respiration_avg_7, " /min")} sub={`stress moy. ${fmtNum(recovery.stress_avg_7)}`} />
+      </div>
+    </section>
+  );
+}
+
+function acwrTone(acwr) {
+  if (acwr == null) return ["neutral", "—", null];
+  if (acwr > 1.5) return ["critical", "Trop élevé", "Charge bien au-dessus de ton habitude : risque de blessure"];
+  if (acwr > 1.3) return ["warning", "Élevé", "Charge en forte hausse par rapport à ton habitude"];
+  if (acwr < 0.8) return ["info", "Faible", "Charge sous ton habitude : tu peux en remettre"];
+  return ["good", "Optimal", "Charge dans la zone optimale (ratio 0,8 à 1,3)"];
+}
+
+function LoadCard({ load }) {
+  const [tone, label, message] = acwrTone(load.acwr);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h2>Charge d'entraînement</h2>
+        {load.status && <span className="tag">{load.status}</span>}
+      </div>
+      <div className="tiles three">
+        <Tile label="Charge aiguë (7 j)" value={fmtNum(load.acute)} />
+        <Tile label="Charge chronique" value={fmtNum(load.chronic)} />
+        <Tile label="Ratio aigu/chronique" value={fmtNum(load.acwr)} sub={label} />
+      </div>
+      {message && <Status tone={tone}>{message}</Status>}
+      <p className="small muted">Charge par semaine (somme des activités)</p>
+      <BarChart
+        data={load.weeks.map((w, i) => ({ key: w.week_start, label: `Semaine du ${fmtDay(w.week_start)} · ${w.minutes} min`, value: w.load, highlight: i === load.weeks.length - 1 }))}
+        format={(v) => `charge ${fmtNum(v)}`}
+        label="Charge d'entraînement par semaine"
+      />
+      <p className="small muted">Temps par zone cardio cette semaine</p>
+      <SegmentBar values={load.zones_week_min} series={ZONE_SERIES} format={(v) => `${v} min`} />
+      {load.recent_effects.length > 0 && (
+        <ul className="list compact">
+          {load.recent_effects.map((e, i) => (
+            <li key={i}>
+              <div className="stack">
+                <span>{e.name}</span>
+                <span className="muted small">{fmtDay(e.day)}{e.label ? ` · ${e.label}` : ""}</span>
+              </div>
+              <span className="small right">Aéro {fmtNum(e.aerobic)} · Anaéro {fmtNum(e.anaerobic)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function RunningCard({ running }) {
+  const hasData = running.vo2max || running.recent_runs.length || running.race_predictions.length;
+  if (!hasData) return null;
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Course à pied</h2></div>
+      <div className="row-between">
+        <div className="stack">
+          <span className="muted small">VO2 max</span>
+          <strong className="hero-number">{fmtNum(running.vo2max)}</strong>
+        </div>
+        {running.vo2max_delta_30d != null && (
+          <Status tone={running.vo2max_delta_30d >= 0 ? "good" : "warning"}>{signed(running.vo2max_delta_30d)} en 30 j</Status>
+        )}
+      </div>
+      {running.vo2max_series.length > 1 && (
+        <LineChart
+          points={running.vo2max_series.map((v) => ({ x: v.day, y: v.value }))}
+          zeroBased={false} height={140} ariaLabel="VO2 max sur 6 mois"
+          format={(v) => fmtNum(v)} formatX={fmtDay} formatTick={(v) => fmtNum(v)}
+        />
+      )}
+      {running.race_predictions.length > 0 && (
+        <>
+          <p className="small muted">Prédictions de course</p>
+          <div className="tiles four">
+            {running.race_predictions.map((p) => <Tile key={p.label} label={p.label} value={fmtDuration(p.seconds)} />)}
+          </div>
+        </>
+      )}
+      <div className="tiles three">
+        <Tile label="Endurance score" value={fmtNum(running.endurance_score)} />
+        <Tile label="Hill score" value={fmtNum(running.hill_score)} />
+        <Tile label="Âge physique" value={fmtNum(running.fitness_age)}
+          sub={running.chronological_age ? `âge réel ${fmtNum(running.chronological_age)}` : null} />
+      </div>
+      <p className="small muted">Km par semaine</p>
+      <BarChart
+        data={running.weekly_km.map((w, i) => ({ key: w.week_start, label: `Semaine du ${fmtDay(w.week_start)}`, value: w.km, highlight: i === running.weekly_km.length - 1 }))}
+        format={(v) => `${fmtNum(v)} km`}
+        label="Kilomètres de course par semaine"
+      />
+      {running.recent_runs.length > 0 && (
+        <ul className="list compact">
+          {running.recent_runs.map((r, i) => (
+            <li key={i}>
+              <div className="stack">
+                <span>{fmtNum(r.km, " km")} · {fmtPace(r.pace_s_per_km)}</span>
+                <span className="muted small">{fmtDay(r.day)} · {r.name}</span>
+              </div>
+              <span className="small right muted">
+                {r.avg_hr ? `${r.avg_hr} bpm` : ""}{r.cadence ? ` · ${Math.round(r.cadence)} spm` : ""}
+                {r.power ? ` · ${Math.round(r.power)} W` : ""}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {running.records.length > 0 && (
+        <>
+          <p className="small muted">Records</p>
+          <ul className="list compact">
+            {running.records.map((r) => (
+              <li key={r.label}>
+                <span>{r.label}</span>
+                <span className="small">
+                  <strong>
+                    {r.unit === "time" ? fmtDuration(r.value) : r.unit === "distance" ? fmtNum(r.value / 1000, " km") : fmtNum(r.value)}
+                  </strong>
+                  {r.date && <span className="muted"> · {fmtDay(r.date)}</span>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
+
+function ActivityCard({ activity }) {
+  const iw = activity.intensity_week;
+  const goal = activity.steps.length ? activity.steps[activity.steps.length - 1].goal : null;
+  return (
+    <section className="card">
+      <div className="card-head"><h2>Activité quotidienne</h2></div>
+      <p className="small muted">Minutes intensives cette semaine (objectif OMS 150, vigoureuses ×2)</p>
+      <div className="row-between">
+        <strong>{iw.total} / {iw.goal}</strong>
+        <span className="small muted">{iw.moderate} modérées · {iw.vigorous} vigoureuses</span>
+      </div>
+      <ProgressBar value={iw.total / iw.goal} tone={iw.total >= iw.goal ? "good" : "accent"} />
+      <p className="small muted">Pas par jour{goal ? ` · objectif ${fmtNum(goal)}` : ""}</p>
+      <BarChart
+        data={activity.steps.map((s, i) => ({ key: s.day, label: fmtDay(s.day), value: s.value, highlight: i === activity.steps.length - 1 }))}
+        goal={goal}
+        format={(v) => `${fmtNum(v)} pas`}
+        label="Pas sur 14 jours"
+      />
+      <div className="tiles three">
+        <Tile label="Pas / jour (7 j)" value={fmtNum(activity.steps_avg_7)} />
+        <Tile label="Étages / jour" value={fmtNum(activity.floors_avg_7)} />
+        <Tile label="Kcal actives" value={fmtNum(activity.active_kcal_avg_7)} />
+      </div>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ page
 export default function Sport() {
-  const { data, error } = useApi(() => api.sportSummary());
+  const summary = useApi(() => api.sportSummary(), [], { refreshMinutes: 5 });
+  const health = useApi(() => api.sportHealth(), [], { refreshMinutes: 5 });
 
+  const error = summary.error || health.error;
   if (error) return <p className="error">{error}</p>;
-  if (!data) return <p className="muted">Chargement…</p>;
+  if (!summary.data || !health.data) return <p className="muted">Chargement…</p>;
 
-  const weeks = data.weeks.map((w, i) => ({
-    key: w.week_start,
-    label: `Semaine du ${fmtDay(w.week_start)}`,
-    highlight: i === data.weeks.length - 1,
-    gym: w.gym_sessions,
-    elevation: w.elevation_m,
+  const s = summary.data, h = health.data;
+  const weeks = s.weeks.map((w, i) => ({
+    key: w.week_start, label: `Semaine du ${fmtDay(w.week_start)}`,
+    highlight: i === s.weeks.length - 1, gym: w.gym_sessions, elevation: w.elevation_m,
   }));
-  const last4 = data.weeks.slice(-4);
-  const dPlus4 = last4.reduce((s, w) => s + w.elevation_m, 0);
-  const km4 = last4.reduce((s, w) => s + w.hike_km, 0);
+  const last4 = s.weeks.slice(-4);
+  const dPlus4 = last4.reduce((a, w) => a + w.elevation_m, 0);
+  const km4 = last4.reduce((a, w) => a + w.hike_km, 0);
 
   return (
     <div className="grid">
-      <section className="card">
-        <div className="card-head"><h2>Salle ce soir ?</h2></div>
-        <ReadinessBadge readiness={data.readiness} />
-        <ul className="reasons">
-          {data.readiness.reasons.map((r) => <li key={r}>{r}</li>)}
-        </ul>
-        <GarminToday day={data.today} />
-      </section>
+      <FormCard readiness={h.readiness} gym={s.readiness} today={s.today} />
+      <InsightsCard insights={h.insights} />
+      <SleepCard sleep={h.sleep} />
+      <RecoveryCard recovery={h.recovery} />
+      <LoadCard load={h.load} />
+      <RunningCard running={h.running} />
+      <ActivityCard activity={h.activity} />
 
       <section className="card">
         <div className="card-head">
           <h2>Salle cette semaine</h2>
-          {data.streak_weeks > 0 && <span className="badge">Série : {data.streak_weeks} sem.</span>}
+          {s.streak_weeks > 0 && <span className="badge">Série : {s.streak_weeks} sem.</span>}
         </div>
-        <GymProgress done={data.gym_this_week} goal={data.goal} />
+        <GymProgress done={s.gym_this_week} goal={s.goal} />
         <BarChart
           data={weeks.map((w) => ({ ...w, value: w.gym }))}
-          goal={data.goal}
+          goal={s.goal}
           format={(v) => `${v} séance${v > 1 ? "s" : ""}`}
           label="Séances de salle par semaine, 12 dernières semaines"
         />
@@ -91,8 +389,8 @@ export default function Sport() {
       <section className="card">
         <div className="card-head"><h2>Préparation rando</h2></div>
         <div className="tiles">
-          <div className="tile"><span>D+ sur 4 semaines</span><strong>{fmtNum(dPlus4, " m")}</strong></div>
-          <div className="tile"><span>Km rando sur 4 sem.</span><strong>{fmtNum(km4, " km")}</strong></div>
+          <Tile label="D+ sur 4 semaines" value={fmtNum(dPlus4, " m")} />
+          <Tile label="Km rando sur 4 sem." value={fmtNum(km4, " km")} />
         </div>
         <BarChart
           data={weeks.map((w) => ({ ...w, value: w.elevation }))}
@@ -103,15 +401,13 @@ export default function Sport() {
 
       <section className="card">
         <div className="card-head"><h2>Dernières activités</h2></div>
-        {data.recent.length === 0 && <p className="muted">Aucune activité synchronisée.</p>}
-        <ul className="list">
-          {data.recent.map((a) => (
+        {s.recent.length === 0 && <p className="muted">Aucune activité synchronisée.</p>}
+        <ul className="list compact">
+          {s.recent.map((a) => (
             <li key={a.id}>
               <div className="stack">
                 <strong>{a.name || ACTIVITY_LABELS[a.type_key] || a.type_key}</strong>
-                <span className="muted small">
-                  {fmtDateTime(a.start_time)} · {ACTIVITY_LABELS[a.type_key] || a.type_key}
-                </span>
+                <span className="muted small">{fmtDateTime(a.start_time)} · {ACTIVITY_LABELS[a.type_key] || a.type_key}</span>
               </div>
               <span className="muted small right">
                 {fmtNum(a.duration_min, " min")}
@@ -122,6 +418,8 @@ export default function Sport() {
           ))}
         </ul>
       </section>
+
+      {h.last_sync && <p className="muted small span-2">Dernière journée synchronisée : {fmtDay(h.last_sync)}</p>}
     </div>
   );
 }

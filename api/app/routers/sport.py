@@ -1,14 +1,14 @@
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..models import GarminActivity, GarminDaily
+from ..models import GarminActivity, GarminDaily, GarminRaw
 from ..schemas import ActivityOut, SportSummary
-from ..services import sport
+from ..services import health, sport
 
 router = APIRouter(prefix="/sport", tags=["sport"])
 
@@ -56,3 +56,35 @@ def activities(days: int = Query(30, ge=1, le=365), db: Session = Depends(get_db
         .order_by(GarminActivity.start_time.desc())
     )
     return db.scalars(stmt).all()
+
+
+HEALTH_DAYS = 180
+SNAPSHOT_KINDS = ("race_predictions", "endurance_score", "hill_score", "fitness_age", "personal_records")
+
+
+@router.get("/health")
+def health_summary(db: Session = Depends(get_db)):
+    """Tout l'onglet Santé : forme, sommeil, récup, charge, course, activité, insights."""
+    since = date.today() - timedelta(days=HEALTH_DAYS)
+    rows = db.scalars(select(GarminDaily).where(GarminDaily.day >= since).order_by(GarminDaily.day)).all()
+    activities = db.scalars(
+        select(GarminActivity).where(
+            GarminActivity.start_time >= datetime.combine(date.today() - timedelta(weeks=12), datetime.min.time())
+        )
+    ).all()
+    snapshots = {}
+    for kind in SNAPSHOT_KINDS:
+        raw = db.scalar(select(GarminRaw).where(GarminRaw.kind == kind).order_by(GarminRaw.day.desc()).limit(1))
+        snapshots[kind] = raw.payload if raw else None
+    return health.build(rows, activities, snapshots, config.SLEEP_GOAL_H)
+
+
+@router.get("/raw/{kind}")
+def raw(kind: str, day: date | None = None, db: Session = Depends(get_db)):
+    """Réponse brute de Garmin (debug du parsing). Ex. /api/sport/raw/training_status"""
+    stmt = select(GarminRaw).where(GarminRaw.kind == kind)
+    stmt = stmt.where(GarminRaw.day == day) if day else stmt.order_by(GarminRaw.day.desc())
+    row = db.scalar(stmt.limit(1))
+    if row is None:
+        raise HTTPException(404, "Aucune donnée brute pour ce type")
+    return {"day": row.day, "kind": row.kind, "payload": row.payload}

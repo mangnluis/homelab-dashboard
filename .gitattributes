@@ -1,0 +1,7 @@
+# Fins de ligne LF dans le repo et sur Ubuntu (sinon les scripts .sh cassent),
+# CRLF seulement pour les scripts Windows.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.dump binary

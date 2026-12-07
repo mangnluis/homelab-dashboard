@@ -30,6 +30,7 @@ export const api = {
 
   // Sport
   sportSummary: () => request("/sport/summary"),
+  sportHealth: () => request("/sport/health"),
 
   // Projets dev
   listProjects: () => request("/projects"),

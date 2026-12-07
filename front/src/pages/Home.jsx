@@ -6,10 +6,10 @@ import { GymProgress, ReadinessBadge } from "./Sport.jsx";
 import { fmtEur } from "../format";
 
 function SportGlance() {
-  const { data } = useApi(() => api.sportSummary());
+  const { data } = useApi(() => api.sportSummary(), [], { refreshMinutes: 5 });
   return (
     <a href="#sport" className="card card-link">
-      <div className="card-head"><h2>Sport</h2><span className="muted small">›</span></div>
+      <div className="card-head"><h2>Santé</h2><span className="muted small">›</span></div>
       {data ? (
         <>
           <ReadinessBadge readiness={data.readiness} />
@@ -21,7 +21,7 @@ function SportGlance() {
 }
 
 function BusinessGlance() {
-  const { data } = useApi(() => api.leadStats());
+  const { data } = useApi(() => api.leadStats(), [], { refreshMinutes: 5 });
   return (
     <a href="#business" className="card card-link">
       <div className="card-head"><h2>Business</h2><span className="muted small">›</span></div>
@@ -38,7 +38,7 @@ function BusinessGlance() {
 }
 
 function FinanceGlance() {
-  const { data } = useApi(() => api.financeSummary());
+  const { data } = useApi(() => api.financeSummary(), [], { refreshMinutes: 15 });
   if (!data || !data.months.length) return null;
   return (
     <a href="#finances" className="card card-link">

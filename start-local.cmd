@@ -5,7 +5,7 @@ title Homelab - demarrage local
 
 echo.
 echo === 1/4 Build et demarrage des conteneurs ===
-docker compose up -d --build
+docker compose up -d --build --remove-orphans
 if errorlevel 1 goto :fail
 
 echo.
@@ -30,7 +30,9 @@ powershell -NoProfile -Command "$r = Get-Content $env:TEMP\homelab-search.json -
 
 echo.
 echo === 4/4 Commit git ===
+git add --renormalize . >nul 2>&1
 git add .
+git update-index --chmod=+x deploy/install-ubuntu.sh deploy/update.sh deploy/backup.sh deploy/restore.sh deploy/garmin-login.sh 2>nul
 git commit -m "Mise a jour du dashboard"
 
 start http://localhost

@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     Float,
+    JSON,
     ForeignKey,
     String,
     Text,
@@ -38,11 +39,55 @@ class GarminDaily(Base):
     __tablename__ = "garmin_daily"
 
     day: Mapped[date] = mapped_column(Date, primary_key=True)
+    # Activité de la journée
     steps: Mapped[int | None]
+    steps_goal: Mapped[int | None]
+    distance_m: Mapped[float | None]
+    active_kcal: Mapped[float | None]
+    floors: Mapped[float | None]
+    intensity_moderate: Mapped[int | None]
+    intensity_vigorous: Mapped[int | None]
     resting_hr: Mapped[int | None]
-    sleep_hours: Mapped[float | None]
-    body_battery_max: Mapped[int | None]
     stress_avg: Mapped[int | None]
+    stress_max: Mapped[int | None]
+    # Body Battery
+    body_battery_max: Mapped[int | None]
+    bb_lowest: Mapped[int | None]
+    bb_charged: Mapped[int | None]
+    bb_drained: Mapped[int | None]
+    # Sommeil (nuit qui se termine ce jour-là)
+    sleep_hours: Mapped[float | None]
+    sleep_score: Mapped[int | None]
+    sleep_deep_h: Mapped[float | None]
+    sleep_light_h: Mapped[float | None]
+    sleep_rem_h: Mapped[float | None]
+    sleep_awake_h: Mapped[float | None]
+    sleep_start: Mapped[datetime | None] = mapped_column(DateTime, default=None)  # heure locale
+    sleep_end: Mapped[datetime | None] = mapped_column(DateTime, default=None)
+    spo2_avg: Mapped[float | None]
+    respiration_avg: Mapped[float | None]
+    # VFC (HRV) nocturne
+    hrv_last_night: Mapped[float | None]
+    hrv_weekly_avg: Mapped[float | None]
+    hrv_status: Mapped[str | None] = mapped_column(String(30), default=None)
+    hrv_baseline_low: Mapped[float | None]
+    hrv_baseline_high: Mapped[float | None]
+    # Training Readiness (score du matin)
+    readiness_score: Mapped[int | None]
+    readiness_level: Mapped[str | None] = mapped_column(String(30), default=None)
+    readiness_feedback: Mapped[str | None] = mapped_column(String(80), default=None)
+    recovery_time_min: Mapped[int | None]
+    readiness_sleep_pct: Mapped[int | None]
+    readiness_recovery_pct: Mapped[int | None]
+    readiness_acwr_pct: Mapped[int | None]
+    readiness_hrv_pct: Mapped[int | None]
+    readiness_stress_pct: Mapped[int | None]
+    # Statut d'entraînement & charge
+    training_status: Mapped[str | None] = mapped_column(String(60), default=None)
+    acute_load: Mapped[float | None]
+    chronic_load: Mapped[float | None]
+    acwr: Mapped[float | None]
+    vo2max: Mapped[float | None]
 
 
 class GarminActivity(Base):
@@ -58,7 +103,34 @@ class GarminActivity(Base):
     distance_km: Mapped[float | None] = mapped_column(Float, default=None)
     elevation_gain_m: Mapped[float | None] = mapped_column(Float, default=None)
     avg_hr: Mapped[int | None] = mapped_column(default=None)
+    max_hr: Mapped[int | None] = mapped_column(default=None)
     calories: Mapped[int | None] = mapped_column(default=None)
+    avg_speed_ms: Mapped[float | None] = mapped_column(Float, default=None)
+    avg_power: Mapped[float | None] = mapped_column(Float, default=None)
+    cadence: Mapped[float | None] = mapped_column(Float, default=None)
+    aerobic_te: Mapped[float | None] = mapped_column(Float, default=None)
+    anaerobic_te: Mapped[float | None] = mapped_column(Float, default=None)
+    training_load: Mapped[float | None] = mapped_column(Float, default=None)
+    te_label: Mapped[str | None] = mapped_column(String(40), default=None)
+    vo2max: Mapped[float | None] = mapped_column(Float, default=None)
+    hr_z1_s: Mapped[float | None] = mapped_column(Float, default=None)
+    hr_z2_s: Mapped[float | None] = mapped_column(Float, default=None)
+    hr_z3_s: Mapped[float | None] = mapped_column(Float, default=None)
+    hr_z4_s: Mapped[float | None] = mapped_column(Float, default=None)
+    hr_z5_s: Mapped[float | None] = mapped_column(Float, default=None)
+
+
+class GarminRaw(Base):
+    """Réponses brutes de Garmin (debug + données ponctuelles : prédictions de
+    course, records, endurance score...). Permet de corriger le parsing sans
+    re-télécharger."""
+
+    __tablename__ = "garmin_raw"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    kind: Mapped[str] = mapped_column(String(40), primary_key=True)
+    payload: Mapped[dict | list | None] = mapped_column(JSON, default=None)
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 # ---------------------------------------------------------------- Projets dev

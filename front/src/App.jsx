@@ -6,7 +6,7 @@ import Finances from "./pages/Finances.jsx";
 
 const TABS = [
   { id: "home", label: "Accueil", icon: "⌂", Page: Home },
-  { id: "sport", label: "Sport", icon: "♥", Page: Sport },
+  { id: "sport", label: "Santé", icon: "♥", Page: Sport },
   { id: "business", label: "Business", icon: "◆", Page: Business },
   { id: "finances", label: "Finances", icon: "€", Page: Finances },
 ];

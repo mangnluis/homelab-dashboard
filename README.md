@@ -18,8 +18,9 @@ Téléphone / PC ──Tailscale──► OptiPlex
 |---|---|---|
 | `web` | Caddy : sert le front, proxy `/api` | 128 Mo |
 | `api` | FastAPI : REST tâches / sport / leads / finances / projets | 256 Mo |
-| `worker` | APScheduler : synchro Garmin + GitHub | 256 Mo |
+| `worker` | APScheduler : synchro Garmin + GitHub | 384 Mo |
 | `db` | PostgreSQL 16 | 512 Mo |
+| `backup` | `pg_dump` chaque nuit dans `./backups` (14 jours) | 64 Mo |
 
 ## Démarrage (prod ou test local complet)
 
@@ -30,6 +31,45 @@ docker compose up -d --build
 
 - Dashboard : http://localhost (ou http://optiplex via Tailscale)
 - Doc API : http://localhost/api/docs
+
+## Déploiement sur l'OptiPlex (Ubuntu, 24/24)
+
+**Ce qui garantit le 24/24**
+
+- `restart: unless-stopped` + Docker activé au boot : tout redémarre seul après un crash, un reboot ou une coupure (avec « AC Recovery = Power On » dans le BIOS).
+- Healthchecks sur tous les services ; le worker écrit un heartbeat chaque minute.
+- API et worker attendent Postgres au démarrage au lieu de planter.
+- Conteneurs en `Europe/Paris` (`tzdata`) : les journées Garmin changent à minuit heure de Paris.
+- Logs limités (3 × 10 Mo par conteneur, journald 200 Mo) : le disque ne se remplit pas.
+- Sauvegarde de la base chaque nuit à 3 h, gardée 14 jours.
+- Veille désactivée, mises à jour de sécurité Ubuntu automatiques.
+
+**Première installation**
+
+```bash
+# Sur le PC : pousser le repo sur GitHub (public = clonable sans authentification)
+git remote add origin https://github.com/mangnluis/homelab-dashboard.git
+git push -u origin main
+
+# Sur l'OptiPlex
+git clone https://github.com/mangnluis/homelab-dashboard.git ~/homelab-dashboard
+cd ~/homelab-dashboard
+sudo bash deploy/install-ubuntu.sh    # Docker, Tailscale, SSH, .env, démarrage
+bash deploy/garmin-login.sh           # connexion Garmin (une fois)
+```
+
+**Reprendre les données du PC** : `export-data.cmd` sur le PC, puis
+`scp backups\pc-export.dump louis@optiplex:~/homelab-dashboard/backups/` et
+`bash deploy/restore.sh backups/pc-export.dump` sur le serveur.
+
+**Au quotidien**
+
+| Action | Commande (sur le serveur) |
+|---|---|
+| Mettre à jour après un `git push` | `bash deploy/update.sh` |
+| Sauvegarde immédiate | `bash deploy/backup.sh` |
+| Restaurer | `bash deploy/restore.sh backups/<fichier>.dump` |
+| État / logs | `docker compose ps` · `docker compose logs -f worker` |
 
 ## Dev local (hot reload)
 
@@ -45,7 +85,7 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 | Onglet | Contenu |
 |---|---|
 | **Accueil** | Aperçu sport, tâches, actions business dues, projets dev, patrimoine |
-| **Sport** | « Salle ce soir ? » (sommeil + Body Battery + FC repos vs moyenne 30 j), séances de salle / objectif hebdo + série, D+ et km rando, dernières activités |
+| **Santé** | Training Readiness + facteurs, insights auto, sommeil (score, phases, régularité, dette, effet des séances du soir), VFC vs plage habituelle, FC repos, Body Battery, SpO2, charge (aiguë/chronique, ratio, zones cardio, training effect), course (VO2 max, prédictions, records, endurance/hill score, âge physique), activité (pas, minutes intensives OMS), salle, rando |
 | **Business** | Pipeline de leads (statuts, prochaine action, historique), recherche d'agences via l'API Recherche d'entreprises (data.gouv), API d'import `POST /api/leads/ingest` |
 | **Finances** | Saisie mensuelle des soldes, épargne moyenne, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
 
@@ -53,6 +93,10 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 
 Une seule fois, après `docker compose up` : double-clic sur `garmin-login.cmd` (ou `docker compose run --rm worker python -m app.garmin_login`).
 Le script demande email, mot de passe et code MFA ; seuls des jetons de session sont enregistrés (volume `garmin_tokens`), le worker les rafraîchit tout seul.
+
+### Debug Garmin
+
+Les réponses brutes sont gardées dans `garmin_raw` : `http://localhost/api/sport/raw/training_status` (ou `sleep`, `hrv`, `readiness`, `race_predictions`, `endurance_score`, `hill_score`, `personal_records`...). Utile si une valeur reste vide.
 
 ### Types de leads
 
@@ -80,6 +124,8 @@ front/src/
   pages/      Home, Sport, Business, Finances
   components/ Tasks, Projects, Garmin, charts (SVG maison)
 caddy/        Caddyfile
+deploy/       install-ubuntu, update, backup, restore, garmin-login (serveur)
+*.cmd         start-local, garmin-login, export-data (PC Windows)
 ```
 
 ## Roadmap
@@ -94,4 +140,5 @@ caddy/        Caddyfile
 - [ ] Projets dev : prochaines étapes éditables
 - [ ] Alembic pour les migrations
 - [ ] CI/CD GitHub Actions → GHCR → déploiement via Tailscale
-- [ ] Backups `pg_dump` nocturnes
+- [x] Backups `pg_dump` nocturnes
+- [x] Déploiement Ubuntu 24/24 (scripts `deploy/`)

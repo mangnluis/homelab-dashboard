@@ -173,3 +173,33 @@ code { font-size: 0.85em; }
 .goal { align-items: flex-start !important; }
 
 .tag.tiny { font-size: 0.7rem; padding: 1px 8px; }
+
+/* ---------- santé */
+.status-info { background: var(--accent-soft); } .status-info .status-icon { background: var(--accent); }
+.tiles.four { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 420px) { .tiles.four { grid-template-columns: repeat(2, 1fr); } }
+.tile .small { color: var(--muted); }
+.divider { border-top: 1px solid var(--border); margin: 14px 0 10px; }
+.factors { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.factor { display: grid; grid-template-columns: 110px 1fr 40px; align-items: center; gap: 8px; }
+.factor .progress { margin: 0; }
+.insights { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.insight { display: flex; gap: 10px; align-items: flex-start; padding: 10px; border-radius: 10px; background: var(--bg); font-size: 0.9rem; }
+.insight .status-icon { flex: 0 0 22px; }
+.insight-good .status-icon { background: var(--good); }
+.insight-warning .status-icon { background: var(--warning); }
+.insight-critical .status-icon { background: var(--critical); }
+.insight-info .status-icon { background: var(--accent); }
+.facts { margin: 10px 0 0; padding-left: 18px; font-size: 0.85rem; color: var(--muted); }
+.facts strong { color: var(--text); }
+.list.compact > li { padding: 8px 0; }
+.legend { list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 0; margin: 0 0 8px; font-size: 0.8rem; color: var(--muted); }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.legend strong { color: var(--text); font-weight: 600; }
+.swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.bars.stacked .stack { width: 100%; display: flex; flex-direction: column-reverse; gap: 2px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.bars.stacked .seg { min-height: 2px; }
+.bars.stacked .bar-slot.is-hover .stack { outline: 2px solid var(--text); outline-offset: 1px; }
+.segbar { display: flex; gap: 2px; height: 16px; border-radius: 4px; overflow: hidden; margin-bottom: 8px; }
+.segbar .seg { min-width: 2px; }
+.line-chart .band { fill: var(--accent-soft); stroke: none; }

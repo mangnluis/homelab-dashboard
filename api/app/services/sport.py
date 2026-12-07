@@ -67,6 +67,20 @@ def readiness(day, baseline_rhr: float | None) -> dict:
     if day is None:
         return {"level": "unknown", "label": "Pas de données aujourd'hui", "reasons": []}
 
+    # Forerunner 265 : on s'appuie sur la Training Readiness de Garmin si dispo
+    garmin_score = getattr(day, "readiness_score", None)
+    if garmin_score is not None:
+        reasons = [f"Training Readiness {garmin_score}/100"]
+        if getattr(day, "recovery_time_min", None):
+            reasons.append(f"Récupération restante : {round(day.recovery_time_min / 60)} h")
+        if day.sleep_hours:
+            reasons.append(f"Nuit de {day.sleep_hours:.1f} h")
+        if garmin_score >= 60:
+            return {"level": "green", "label": "Go pour la salle", "reasons": reasons}
+        if garmin_score >= 33:
+            return {"level": "orange", "label": "Séance légère", "reasons": reasons}
+        return {"level": "red", "label": "Repos conseillé", "reasons": reasons}
+
     score, reasons = 0, []
 
     if day.sleep_hours is not None:

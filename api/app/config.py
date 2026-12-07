@@ -17,6 +17,9 @@ HIKE_ACTIVITY_TYPES = _set(
     "HIKE_ACTIVITY_TYPES", "hiking,walking,trail_running,mountaineering"
 )
 
+# --- Santé
+SLEEP_GOAL_H = float(os.getenv("SLEEP_GOAL_H", "8"))
+
 # --- Finances : horizon de projection (fin de l'alternance par défaut)
 FINANCE_HORIZON = date.fromisoformat(os.getenv("FINANCE_HORIZON", "2028-10") + "-01")
 
