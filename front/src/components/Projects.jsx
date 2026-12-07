@@ -1,3 +1,4 @@
+import { FolderGit2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -42,7 +43,7 @@ export default function Projects() {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Projets dev</h2>
+        <h2><FolderGit2 size={18} aria-hidden="true" />Projets dev</h2>
       </div>
       {error && <p className="error">{error}</p>}
       <form onSubmit={add} className="row">
@@ -57,9 +58,9 @@ export default function Projects() {
               <strong>{p.name}</strong>
               <span className="muted small">
                 {STATUS[p.status]}
-                {p.repo && ` · ${p.repo}`}
-                {p.last_push_at && ` · push ${ago(p.last_push_at)}`}
-                {p.open_issues != null && ` · ${p.open_issues} issues`}
+                {p.repo && `, ${p.repo}`}
+                {p.last_push_at && `, push ${ago(p.last_push_at)}`}
+                {p.open_issues != null && `, ${p.open_issues} issues`}
               </span>
             </div>
             <select

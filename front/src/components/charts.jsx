@@ -144,7 +144,7 @@ export function LineChart({
         <span className="muted">{formatX(active.x)}{active.projected ? " (projection)" : ""}</span>{" "}
         <strong>{format(active.y)}</strong>
         {active.low != null && active.high != null && (
-          <span className="muted"> · plage {format(active.low)}–{format(active.high)}</span>
+          <span className="muted">, plage {format(active.low)}–{format(active.high)}</span>
         )}
       </figcaption>
     </figure>
@@ -193,7 +193,7 @@ export function StackedBars({ data, series, height = 120, format = (v) => v, tot
           <span className="muted">{active.label}</span>{" "}
           {total && <strong>{format(sums[i])}</strong>}
           <span className="muted small">
-            {" "}({series.map((s, k) => `${s.name} ${format(active.values[k] || 0)}`).join(" · ")})
+            {" "}({series.map((s, k) => `${s.name} ${format(active.values[k] || 0)}`).join(", ")})
           </span>
         </figcaption>
       )}

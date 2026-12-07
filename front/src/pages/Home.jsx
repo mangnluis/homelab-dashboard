@@ -1,22 +1,91 @@
+import { Briefcase, ChevronRight, Wallet } from "lucide-react";
 import { api } from "../api";
 import { useApi } from "../hooks";
+import { OWNER_NAME } from "../config";
 import Tasks from "../components/Tasks.jsx";
 import Projects from "../components/Projects.jsx";
-import { GymProgress, ReadinessBadge } from "./Sport.jsx";
-import { fmtEur } from "../format";
+import Contours from "../components/Contours.jsx";
+import Ring from "../components/Ring.jsx";
+import { fmtEur, fmtHours, todayIso } from "../format";
 
-function SportGlance() {
-  const { data } = useApi(() => api.sportSummary(), [], { refreshMinutes: 5 });
+const GYM_TONE = { green: "good", orange: "warning", red: "critical", unknown: "neutral" };
+
+function greeting(date = new Date()) {
+  const h = date.getHours();
+  if (h < 5) return "Bonne nuit";
+  if (h < 12) return "Bonjour";
+  if (h < 18) return "Bon après-midi";
+  return "Bonsoir";
+}
+
+const plural = (n, word) => `${word}${n > 1 ? "s" : ""}`;
+
+/** Le briefing : une lecture rapide de la journée, écrite en phrases. */
+function Briefing() {
+  const opts = { refreshMinutes: 5 };
+  const sport = useApi(() => api.sportSummary(), [], opts).data;
+  const health = useApi(() => api.sportHealth(), [], opts).data;
+  const leads = useApi(() => api.leadStats(), [], opts).data;
+  const tasks = useApi(() => api.listTasks(), [], opts).data;
+
+  const date = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+  const readiness = health?.readiness;
+  const lastNight = health?.sleep?.last;
+  const todo = tasks ? tasks.filter((t) => !t.done).length : null;
+  const gymTone = sport ? GYM_TONE[sport.readiness.level] : "neutral";
+
+  const lines = [];
+  if (readiness?.available) {
+    lines.push(<>Forme <span className={`brief-num ink-${readiness.tone}`}>{readiness.score}</span> sur 100, {readiness.level.toLowerCase()}.</>);
+  }
+  if (lastNight && lastNight.day === todayIso() && lastNight.hours) {
+    lines.push(<>Nuit de <span className="brief-num">{fmtHours(lastNight.hours)}</span>{lastNight.score ? `, score ${lastNight.score}` : ""}.</>);
+  }
+  if (sport) {
+    lines.push(<>Salle ce soir : <span className={`brief-num ink-${gymTone}`}>{sport.readiness.label.toLowerCase()}</span>.</>);
+    lines.push(<><span className="brief-num">{sport.gym_this_week}</span> {plural(sport.gym_this_week, "séance")} sur {sport.goal} cette semaine{sport.streak_weeks > 1 ? `, série de ${sport.streak_weeks} semaines` : ""}.</>);
+  }
+  if (todo !== null) {
+    lines.push(todo
+      ? <><span className="brief-num">{todo}</span> {plural(todo, "tâche")} à faire.</>
+      : <>Aucune tâche en attente.</>);
+  }
+  if (leads?.due) {
+    lines.push(<><span className="brief-num ink-warning">{leads.due}</span> {plural(leads.due, "action")} business à traiter.</>);
+  }
+
+  const ring = readiness?.available
+    ? { value: readiness.score, max: 100, tone: readiness.tone, top: readiness.score, unit: "forme", caption: readiness.level }
+    : sport
+      ? { value: sport.gym_this_week, max: sport.goal, tone: "accent", top: `${sport.gym_this_week}/${sport.goal}`, unit: "séances", caption: "cette semaine" }
+      : null;
+
   return (
-    <a href="#sport" className="card card-link">
-      <div className="card-head"><h2>Santé</h2><span className="muted small">›</span></div>
-      {data ? (
-        <>
-          <ReadinessBadge readiness={data.readiness} />
-          <GymProgress done={data.gym_this_week} goal={data.goal} />
-        </>
-      ) : <p className="muted">…</p>}
-    </a>
+    <section className="brief" aria-label="Briefing du jour">
+      <Contours />
+      <div className="brief-text">
+        <p className="brief-hello">{greeting()} {OWNER_NAME}, {date}.</p>
+        {lines.length ? (
+          <ul className="brief-lines">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+        ) : (
+          <ul className="brief-lines" aria-busy="true"><li className="muted">Lecture de ta journée…</li></ul>
+        )}
+      </div>
+      {ring && (
+        <a href="#sport" className="brief-side" style={{ color: "inherit", textDecoration: "none" }}>
+          <Ring value={ring.value} max={ring.max} tone={ring.tone} label={`${ring.unit} ${ring.top}`}>
+            <div>
+              <div className="ring-score">{ring.top}</div>
+              <div className="ring-unit">{ring.unit}</div>
+            </div>
+          </Ring>
+          <div className="caption">
+            <strong>{ring.caption}</strong>
+            <span className="muted small">Voir la santé</span>
+          </div>
+        </a>
+      )}
+    </section>
   );
 }
 
@@ -24,7 +93,10 @@ function BusinessGlance() {
   const { data } = useApi(() => api.leadStats(), [], { refreshMinutes: 5 });
   return (
     <a href="#business" className="card card-link">
-      <div className="card-head"><h2>Business</h2><span className="muted small">›</span></div>
+      <div className="card-head">
+        <h2><Briefcase size={18} aria-hidden="true" />Business</h2>
+        <ChevronRight size={18} className="muted" aria-hidden="true" />
+      </div>
       {data ? (
         <div className="tiles">
           <div className="tile"><span>Leads actifs</span>
@@ -32,7 +104,7 @@ function BusinessGlance() {
           <div className="tile"><span>Actions dues</span>
             <strong className={data.due ? "late" : ""}>{data.due}</strong></div>
         </div>
-      ) : <p className="muted">…</p>}
+      ) : <div className="sk sk-block" />}
     </a>
   );
 }
@@ -42,10 +114,13 @@ function FinanceGlance() {
   if (!data || !data.months.length) return null;
   return (
     <a href="#finances" className="card card-link">
-      <div className="card-head"><h2>Finances</h2><span className="muted small">›</span></div>
+      <div className="card-head">
+        <h2><Wallet size={18} aria-hidden="true" />Finances</h2>
+        <ChevronRight size={18} className="muted" aria-hidden="true" />
+      </div>
       <div className="tiles">
         <div className="tile"><span>Patrimoine</span><strong>{fmtEur(data.latest_total)}</strong></div>
-        <div className="tile"><span>Épargne / mois</span><strong>{fmtEur(data.monthly_saving)}</strong></div>
+        <div className="tile"><span>Épargne par mois</span><strong>{fmtEur(data.monthly_saving)}</strong></div>
       </div>
     </a>
   );
@@ -53,12 +128,14 @@ function FinanceGlance() {
 
 export default function Home() {
   return (
-    <div className="grid">
-      <SportGlance />
-      <Tasks />
-      <BusinessGlance />
-      <Projects />
-      <FinanceGlance />
-    </div>
+    <>
+      <Briefing />
+      <div className="grid">
+        <Tasks />
+        <BusinessGlance />
+        <Projects />
+        <FinanceGlance />
+      </div>
+    </>
   );
 }

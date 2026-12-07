@@ -1,3 +1,4 @@
+import { Briefcase, HeartPulse, House, Mountain, Wallet } from "lucide-react";
 import { useHashTab } from "./hooks";
 import Home from "./pages/Home.jsx";
 import Sport from "./pages/Sport.jsx";
@@ -5,17 +6,22 @@ import Business from "./pages/Business.jsx";
 import Finances from "./pages/Finances.jsx";
 
 const TABS = [
-  { id: "home", label: "Accueil", icon: "⌂", Page: Home },
-  { id: "sport", label: "Santé", icon: "♥", Page: Sport },
-  { id: "business", label: "Business", icon: "◆", Page: Business },
-  { id: "finances", label: "Finances", icon: "€", Page: Finances },
+  { id: "home", label: "Accueil", Icon: House, Page: Home },
+  { id: "sport", label: "Santé", Icon: HeartPulse, Page: Sport },
+  { id: "business", label: "Business", Icon: Briefcase, Page: Business },
+  { id: "finances", label: "Finances", Icon: Wallet, Page: Finances },
 ];
 
-const today = new Date().toLocaleDateString("fr-FR", {
-  weekday: "long",
-  day: "numeric",
-  month: "long",
-});
+const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+function NavLinks({ current, iconSize }) {
+  return TABS.map(({ id, label, Icon }) => (
+    <a key={id} href={`#${id}`} className={id === current ? "on" : ""} aria-current={id === current ? "page" : undefined}>
+      <Icon size={iconSize} aria-hidden="true" />
+      {label}
+    </a>
+  ));
+}
 
 export default function App() {
   const tab = useHashTab("home");
@@ -23,29 +29,28 @@ export default function App() {
   const { Page } = current;
 
   return (
-    <>
+    <div className="shell">
+      <nav className="rail" aria-label="Sections">
+        <div className="brand"><Mountain size={22} aria-hidden="true" />Homelab</div>
+        <NavLinks current={current.id} iconSize={19} />
+        <div className="rail-foot">Servi par l'OptiPlex via Tailscale</div>
+      </nav>
+
       <main className="app">
-        <header className="header">
-          <div>
-            <h1>{current.id === "home" ? "Homelab" : current.label}</h1>
-            <p className="muted">{today}</p>
-          </div>
-          <nav className="tabs-top" aria-label="Sections">
-            {TABS.map((t) => (
-              <a key={t.id} href={`#${t.id}`} className={t.id === current.id ? "on" : ""}>{t.label}</a>
-            ))}
-          </nav>
-        </header>
+        {current.id !== "home" && (
+          <header className="header">
+            <div>
+              <h1>{current.label}</h1>
+              <p className="date">{today}</p>
+            </div>
+          </header>
+        )}
         <Page key={current.id} />
       </main>
+
       <nav className="tabs-bottom" aria-label="Sections">
-        {TABS.map((t) => (
-          <a key={t.id} href={`#${t.id}`} className={t.id === current.id ? "on" : ""}>
-            <span aria-hidden="true">{t.icon}</span>
-            {t.label}
-          </a>
-        ))}
+        <NavLinks current={current.id} iconSize={22} />
       </nav>
-    </>
+    </div>
   );
 }

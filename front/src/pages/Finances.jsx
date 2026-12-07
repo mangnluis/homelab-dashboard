@@ -1,3 +1,4 @@
+import { Landmark, PenLine, Flag, PiggyBank } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
@@ -110,7 +111,7 @@ export default function Finances() {
 
       <section className="card span-2">
         <div className="card-head">
-          <h2>Patrimoine</h2>
+          <h2><Landmark size={18} aria-hidden="true" />Patrimoine</h2>
           {s?.latest_month && <span className="muted small">au {fmtMonth(s.latest_month)}</span>}
         </div>
         {s && s.months.length > 0 ? (
@@ -143,7 +144,7 @@ export default function Finances() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Saisie du mois</h2></div>
+        <div className="card-head"><h2><PenLine size={18} aria-hidden="true" />Saisie du mois</h2></div>
         {active.length > 0 && snapshots.data ? (
           <MonthEntry accounts={active} snapshots={snapshots.data} onSaved={refresh} />
         ) : (
@@ -152,7 +153,7 @@ export default function Finances() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Objectifs</h2></div>
+        <div className="card-head"><h2><Flag size={18} aria-hidden="true" />Objectifs</h2></div>
         <ul className="list">
           {(s?.goals || []).map((g) => (
             <li key={g.id} className="goal">
@@ -164,8 +165,8 @@ export default function Finances() {
                 <ProgressBar value={g.progress} tone={g.on_track ? "good" : "warning"} />
                 <span className="muted small">
                   {Math.round(g.progress * 100)} %
-                  {g.eta ? ` · atteint vers ${fmtMonth(g.eta)}` : " · pas atteint au rythme actuel"}
-                  {g.target_date && ` · visé ${fmtMonth(g.target_date)}`}
+                  {g.eta ? `, atteint vers ${fmtMonth(g.eta)}` : ", pas atteint au rythme actuel"}
+                  {g.target_date && `, visé ${fmtMonth(g.target_date)}`}
                   {g.target_date && (g.on_track ? " ✓" : " ⚠")}
                 </span>
               </div>
@@ -182,7 +183,7 @@ export default function Finances() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Comptes</h2></div>
+        <div className="card-head"><h2><PiggyBank size={18} aria-hidden="true" />Comptes</h2></div>
         <ul className="list">
           {(accounts.data || []).map((a) => {
             const bal = s?.by_account.find((b) => b.account_id === a.id);
@@ -190,7 +191,7 @@ export default function Finances() {
               <li key={a.id} className={a.active ? "" : "done"}>
                 <div className="stack">
                   <span>{a.name}</span>
-                  <span className="muted small">{KINDS[a.kind]} · {fmtNum(a.annual_rate, " %")}</span>
+                  <span className="muted small">{KINDS[a.kind]}, {fmtNum(a.annual_rate, " %")}</span>
                 </div>
                 <div className="row-end">
                   <strong className="small">{bal ? fmtEur(bal.balance) : "—"}</strong>

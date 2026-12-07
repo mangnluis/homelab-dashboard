@@ -3,18 +3,23 @@ import { useApi } from "../hooks";
 import { fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace } from "../format";
 import { BarChart, LineChart, ProgressBar, SegmentBar, StackedBars } from "../components/charts.jsx";
 import GarminToday from "../components/Garmin.jsx";
+import Ring from "../components/Ring.jsx";
+import { SkeletonGrid } from "../components/Skeleton.jsx";
+import {
+  Activity, BedDouble, Dumbbell, Footprints, Gauge, HeartPulse, Lightbulb, ListChecks, Mountain, Timer,
+} from "lucide-react";
 
 // Rampes ordinales (une teinte, clair = plus intense sur fond sombre) — validées
+// Couleurs : rampes ordinales validées, définies par thème dans styles.css
 const SLEEP_SERIES = [
-  { name: "Profond", color: "#1757ac" },
-  { name: "Léger", color: "#338ced" },
-  { name: "Paradoxal", color: "#84b9f3" },
-  { name: "Éveillé", color: "#cce3fd" },
+  { name: "Profond", color: "var(--sl-deep)" },
+  { name: "Léger", color: "var(--sl-light)" },
+  { name: "Paradoxal", color: "var(--sl-rem)" },
+  { name: "Éveillé", color: "var(--sl-awake)" },
 ];
-const ZONE_SERIES = [
-  { name: "Z1", color: "#1757ac" }, { name: "Z2", color: "#257de0" }, { name: "Z3", color: "#519ced" },
-  { name: "Z4", color: "#84b9f3" }, { name: "Z5", color: "#cce3fd" },
-];
+const ZONE_SERIES = [1, 2, 3, 4, 5].map((z) => ({ name: `Z${z}`, color: `var(--z${z})` }));
+
+const Title = ({ icon: Icon, children }) => <h2><Icon size={18} aria-hidden="true" />{children}</h2>;
 
 const TONE_ICON = { good: "✓", warning: "!", critical: "✕", info: "i", neutral: "?" };
 const READINESS = {
@@ -71,17 +76,22 @@ const signed = (v, unit = "") => (v > 0 ? `+${fmtNum(v)}${unit}` : `${fmtNum(v)}
 function FormCard({ readiness, gym, today }) {
   return (
     <section className="card">
-      <div className="card-head"><h2>Forme du jour</h2></div>
+      <div className="card-head"><Title icon={Gauge}>Forme du jour</Title></div>
       {readiness.available ? (
         <>
           <div className="row-between">
-            <strong className="hero-number">{readiness.score}<span className="muted small"> /100</span></strong>
-            <Status tone={readiness.tone}>{readiness.level}</Status>
+            <Ring value={readiness.score} tone={readiness.tone} size={112} stroke={9} label={`Training Readiness ${readiness.score} sur 100`}>
+              <div>
+                <div className="ring-score">{readiness.score}</div>
+                <div className="ring-unit">sur 100</div>
+              </div>
+            </Ring>
+            <div className="stack grow" style={{ alignItems: "flex-end", textAlign: "right" }}>
+              <Status tone={readiness.tone}>{readiness.level}</Status>
+              <span className="muted small">Training Readiness{readiness.feedback ? `, ${readiness.feedback.toLowerCase()}` : ""}</span>
+              {readiness.recovery_hours ? <span className="muted small">Récupération restante : {readiness.recovery_hours} h</span> : null}
+            </div>
           </div>
-          <p className="muted small">
-            Training Readiness{readiness.feedback ? ` · ${readiness.feedback}` : ""}
-            {readiness.recovery_hours ? ` · récup restante ${readiness.recovery_hours} h` : ""}
-          </p>
           <div className="factors">
             {readiness.factors.map((f) => (
               <div key={f.label} className="factor">
@@ -106,7 +116,7 @@ function FormCard({ readiness, gym, today }) {
 function InsightsCard({ insights }) {
   return (
     <section className="card">
-      <div className="card-head"><h2>À retenir</h2></div>
+      <div className="card-head"><Title icon={Lightbulb}>À retenir</Title></div>
       {insights.length === 0 && <p className="muted">Rien à signaler, tout est dans tes moyennes.</p>}
       <ul className="insights">
         {insights.map((i) => (
@@ -125,7 +135,7 @@ function SleepCard({ sleep }) {
   const eff = sleep.evening_effect;
   return (
     <section className="card">
-      <div className="card-head"><h2>Sommeil</h2><span className="muted small">nuit du {fmtDay(sleep.last.day)}</span></div>
+      <div className="card-head"><Title icon={BedDouble}>Sommeil</Title><span className="muted small">nuit du {fmtDay(sleep.last.day)}</span></div>
       <div className="tiles three">
         <Tile label="Score" value={sleep.last.score ?? "—"} sub={sleep.score_avg_7 ? `moy. 7 j : ${sleep.score_avg_7}` : null} />
         <Tile label="Durée" value={fmtHours(sleep.last.hours)} sub={`moy. 7 j : ${fmtHours(sleep.avg_7)}`} />
@@ -133,7 +143,7 @@ function SleepCard({ sleep }) {
           sub={sleep.bedtime_regularity_min != null ? `±${sleep.bedtime_regularity_min} min` : null} />
       </div>
       <StackedBars
-        data={sleep.nights.map((n) => ({ key: n.day, label: `Nuit du ${fmtDay(n.day)}${n.score ? ` · score ${n.score}` : ""}`, values: [n.deep, n.light, n.rem, n.awake] }))}
+        data={sleep.nights.map((n) => ({ key: n.day, label: `Nuit du ${fmtDay(n.day)}${n.score ? `, score ${n.score}` : ""}`, values: [n.deep, n.light, n.rem, n.awake] }))}
         series={SLEEP_SERIES}
         format={fmtHours}
       />
@@ -155,7 +165,7 @@ function RecoveryCard({ recovery }) {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Récupération</h2>
+        <Title icon={HeartPulse}>Récupération</Title>
         {recovery.hrv_status && <span className="tag">VFC {recovery.hrv_status.toLowerCase()}</span>}
       </div>
       {recovery.hrv.length > 0 && (
@@ -170,7 +180,7 @@ function RecoveryCard({ recovery }) {
       )}
       {recovery.rhr.length > 0 && (
         <>
-          <p className="small muted">FC au repos (bpm) · moyenne 30 j : {fmtNum(recovery.rhr_avg_30)}</p>
+          <p className="small muted">FC au repos (bpm), moyenne 30 j : {fmtNum(recovery.rhr_avg_30)}</p>
           <LineChart
             points={recovery.rhr.map((r) => ({ x: r.day, y: r.value }))}
             refs={recovery.rhr_avg_30 ? [{ y: recovery.rhr_avg_30, label: "moy." }] : []}
@@ -202,7 +212,7 @@ function LoadCard({ load }) {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Charge d'entraînement</h2>
+        <Title icon={Activity}>Charge d'entraînement</Title>
         {load.status && <span className="tag">{load.status}</span>}
       </div>
       <div className="tiles three">
@@ -213,7 +223,7 @@ function LoadCard({ load }) {
       {message && <Status tone={tone}>{message}</Status>}
       <p className="small muted">Charge par semaine (somme des activités)</p>
       <BarChart
-        data={load.weeks.map((w, i) => ({ key: w.week_start, label: `Semaine du ${fmtDay(w.week_start)} · ${w.minutes} min`, value: w.load, highlight: i === load.weeks.length - 1 }))}
+        data={load.weeks.map((w, i) => ({ key: w.week_start, label: `Semaine du ${fmtDay(w.week_start)}, ${w.minutes} min`, value: w.load, highlight: i === load.weeks.length - 1 }))}
         format={(v) => `charge ${fmtNum(v)}`}
         label="Charge d'entraînement par semaine"
       />
@@ -225,9 +235,9 @@ function LoadCard({ load }) {
             <li key={i}>
               <div className="stack">
                 <span>{e.name}</span>
-                <span className="muted small">{fmtDay(e.day)}{e.label ? ` · ${e.label}` : ""}</span>
+                <span className="muted small">{fmtDay(e.day)}{e.label ? `, ${e.label}` : ""}</span>
               </div>
-              <span className="small right">Aéro {fmtNum(e.aerobic)} · Anaéro {fmtNum(e.anaerobic)}</span>
+              <span className="small right">Aéro {fmtNum(e.aerobic)}, Anaéro {fmtNum(e.anaerobic)}</span>
             </li>
           ))}
         </ul>
@@ -241,7 +251,7 @@ function RunningCard({ running }) {
   if (!hasData) return null;
   return (
     <section className="card">
-      <div className="card-head"><h2>Course à pied</h2></div>
+      <div className="card-head"><Title icon={Timer}>Course à pied</Title></div>
       <div className="row-between">
         <div className="stack">
           <span className="muted small">VO2 max</span>
@@ -283,12 +293,12 @@ function RunningCard({ running }) {
           {running.recent_runs.map((r, i) => (
             <li key={i}>
               <div className="stack">
-                <span>{fmtNum(r.km, " km")} · {fmtPace(r.pace_s_per_km)}</span>
-                <span className="muted small">{fmtDay(r.day)} · {r.name}</span>
+                <span>{fmtNum(r.km, " km")}, {fmtPace(r.pace_s_per_km)}</span>
+                <span className="muted small">{fmtDay(r.day)}, {r.name}</span>
               </div>
               <span className="small right muted">
-                {r.avg_hr ? `${r.avg_hr} bpm` : ""}{r.cadence ? ` · ${Math.round(r.cadence)} spm` : ""}
-                {r.power ? ` · ${Math.round(r.power)} W` : ""}
+                {r.avg_hr ? `${r.avg_hr} bpm` : ""}{r.cadence ? `, ${Math.round(r.cadence)} spm` : ""}
+                {r.power ? `, ${Math.round(r.power)} W` : ""}
               </span>
             </li>
           ))}
@@ -305,7 +315,7 @@ function RunningCard({ running }) {
                   <strong>
                     {r.unit === "time" ? fmtDuration(r.value) : r.unit === "distance" ? fmtNum(r.value / 1000, " km") : fmtNum(r.value)}
                   </strong>
-                  {r.date && <span className="muted"> · {fmtDay(r.date)}</span>}
+                  {r.date && <span className="muted">, {fmtDay(r.date)}</span>}
                 </span>
               </li>
             ))}
@@ -321,14 +331,14 @@ function ActivityCard({ activity }) {
   const goal = activity.steps.length ? activity.steps[activity.steps.length - 1].goal : null;
   return (
     <section className="card">
-      <div className="card-head"><h2>Activité quotidienne</h2></div>
+      <div className="card-head"><Title icon={Footprints}>Activité quotidienne</Title></div>
       <p className="small muted">Minutes intensives cette semaine (objectif OMS 150, vigoureuses ×2)</p>
       <div className="row-between">
         <strong>{iw.total} / {iw.goal}</strong>
-        <span className="small muted">{iw.moderate} modérées · {iw.vigorous} vigoureuses</span>
+        <span className="small muted">{iw.moderate} modérées, {iw.vigorous} vigoureuses</span>
       </div>
       <ProgressBar value={iw.total / iw.goal} tone={iw.total >= iw.goal ? "good" : "accent"} />
-      <p className="small muted">Pas par jour{goal ? ` · objectif ${fmtNum(goal)}` : ""}</p>
+      <p className="small muted">Pas par jour{goal ? `, objectif ${fmtNum(goal)}` : ""}</p>
       <BarChart
         data={activity.steps.map((s, i) => ({ key: s.day, label: fmtDay(s.day), value: s.value, highlight: i === activity.steps.length - 1 }))}
         goal={goal}
@@ -351,7 +361,7 @@ export default function Sport() {
 
   const error = summary.error || health.error;
   if (error) return <p className="error">{error}</p>;
-  if (!summary.data || !health.data) return <p className="muted">Chargement…</p>;
+  if (!summary.data || !health.data) return <SkeletonGrid cards={6} />;
 
   const s = summary.data, h = health.data;
   const weeks = s.weeks.map((w, i) => ({
@@ -374,7 +384,7 @@ export default function Sport() {
 
       <section className="card">
         <div className="card-head">
-          <h2>Salle cette semaine</h2>
+          <Title icon={Dumbbell}>Salle cette semaine</Title>
           {s.streak_weeks > 0 && <span className="badge">Série : {s.streak_weeks} sem.</span>}
         </div>
         <GymProgress done={s.gym_this_week} goal={s.goal} />
@@ -387,7 +397,7 @@ export default function Sport() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Préparation rando</h2></div>
+        <div className="card-head"><Title icon={Mountain}>Préparation rando</Title></div>
         <div className="tiles">
           <Tile label="D+ sur 4 semaines" value={fmtNum(dPlus4, " m")} />
           <Tile label="Km rando sur 4 sem." value={fmtNum(km4, " km")} />
@@ -400,19 +410,19 @@ export default function Sport() {
       </section>
 
       <section className="card">
-        <div className="card-head"><h2>Dernières activités</h2></div>
+        <div className="card-head"><Title icon={ListChecks}>Dernières activités</Title></div>
         {s.recent.length === 0 && <p className="muted">Aucune activité synchronisée.</p>}
         <ul className="list compact">
           {s.recent.map((a) => (
             <li key={a.id}>
               <div className="stack">
                 <strong>{a.name || ACTIVITY_LABELS[a.type_key] || a.type_key}</strong>
-                <span className="muted small">{fmtDateTime(a.start_time)} · {ACTIVITY_LABELS[a.type_key] || a.type_key}</span>
+                <span className="muted small">{fmtDateTime(a.start_time)}, {ACTIVITY_LABELS[a.type_key] || a.type_key}</span>
               </div>
               <span className="muted small right">
                 {fmtNum(a.duration_min, " min")}
-                {a.distance_km ? ` · ${fmtNum(a.distance_km, " km")}` : ""}
-                {a.elevation_gain_m ? ` · ${fmtNum(a.elevation_gain_m, " m D+")}` : ""}
+                {a.distance_km ? `, ${fmtNum(a.distance_km, " km")}` : ""}
+                {a.elevation_gain_m ? `, ${fmtNum(a.elevation_gain_m, " m D+")}` : ""}
               </span>
             </li>
           ))}

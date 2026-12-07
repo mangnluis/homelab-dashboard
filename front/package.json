@@ -10,7 +10,9 @@
   },
   "dependencies": {
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "lucide-react": "^1.88.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.3.1",

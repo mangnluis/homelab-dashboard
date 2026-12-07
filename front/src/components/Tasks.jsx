@@ -1,3 +1,4 @@
+import { ListTodo } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 
@@ -35,7 +36,7 @@ export default function Tasks() {
   return (
     <section className="card">
       <div className="card-head">
-        <h2>Tâches</h2>
+        <h2><ListTodo size={18} aria-hidden="true" />Tâches</h2>
         <span className="badge">{remaining}</span>
       </div>
       {error && <p className="error">{error}</p>}

@@ -1,3 +1,4 @@
+import { KanbanSquare, Search, Plug } from "lucide-react";
 import { useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
@@ -45,7 +46,7 @@ function LeadDetail({ id, catalog, onChanged }) {
   const [action, setAction] = useState(null);
 
   if (error) return <p className="error">{error}</p>;
-  if (!lead) return <p className="muted small">Chargement…</p>;
+  if (!lead) return <div className="detail"><div className="sk sk-line" /><div className="sk sk-line" style={{ width: "60%", marginTop: 8 }} /></div>;
 
   const nextAction = action ?? { text: lead.next_action || "", date: lead.next_action_date || "" };
   const save = (fn) => run(fn).then((ok) => ok && onChanged());
@@ -53,11 +54,11 @@ function LeadDetail({ id, catalog, onChanged }) {
   return (
     <div className="detail">
       <p className="small">
-        {lead.contact_name && <>{lead.contact_name} · </>}
-        {lead.email && <><a href={`mailto:${lead.email}`}>{lead.email}</a> · </>}
-        {lead.phone && <><a href={`tel:${lead.phone}`}>{lead.phone}</a> · </>}
+        {lead.contact_name && <>{lead.contact_name}, </>}
+        {lead.email && <><a href={`mailto:${lead.email}`}>{lead.email}</a>, </>}
+        {lead.phone && <><a href={`tel:${lead.phone}`}>{lead.phone}</a>, </>}
         {lead.address || lead.city || ""}
-        {lead.siren && <> · <a href={`https://annuaire-entreprises.data.gouv.fr/entreprise/${lead.siren}`} target="_blank" rel="noreferrer">SIREN {lead.siren}</a></>}
+        {lead.siren && <>, <a href={`https://annuaire-entreprises.data.gouv.fr/entreprise/${lead.siren}`} target="_blank" rel="noreferrer">SIREN {lead.siren}</a></>}
       </p>
 
       <div className="row">
@@ -99,7 +100,7 @@ function LeadDetail({ id, catalog, onChanged }) {
       <ul className="timeline">
         {lead.activities.map((a) => (
           <li key={a.id}>
-            <span className="muted small">{fmtDateTime(a.created_at)} · {ACTIVITY_KIND[a.kind] || a.kind}</span>
+            <span className="muted small">{fmtDateTime(a.created_at)}, {ACTIVITY_KIND[a.kind] || a.kind}</span>
             <span>{a.kind === "status" ? a.content.replace(/\w+/g, (s) => LEAD_STATUS[s] || s) : a.content}</span>
           </li>
         ))}
@@ -158,7 +159,7 @@ function CompanySearch({ catalog, onAdded }) {
 
   return (
     <section className="card">
-      <div className="card-head"><h2>Trouver des leads</h2><span className="muted small">API data.gouv</span></div>
+      <div className="card-head"><h2><Search size={18} aria-hidden="true" />Trouver des leads</h2><span className="muted small">API data.gouv</span></div>
       <form className="row wrap" onSubmit={(e) => { e.preventDefault(); search(1); }}>
         <input placeholder="Code postal" inputMode="numeric" maxLength={5} value={form.code_postal} onChange={set("code_postal")} />
         <input placeholder="ou dépt." maxLength={3} value={form.departement} onChange={set("departement")} />
@@ -172,7 +173,7 @@ function CompanySearch({ catalog, onAdded }) {
       {error && <p className="error">{error}</p>}
       {result && (
         <>
-          <p className="muted small">{result.total} entreprises actives{nafLabel ? ` · ${nafLabel}` : ""}</p>
+          <p className="muted small">{result.total} entreprises actives{nafLabel ? `, ${nafLabel}` : ""}</p>
           <ul className="list">
             {result.results.map((c) => (
               <li key={c.siren}>
@@ -180,7 +181,7 @@ function CompanySearch({ catalog, onAdded }) {
                   <strong>{c.name}</strong>
                   <span className="muted small">
                     {c.address}
-                    {c.headcount && HEADCOUNT[c.headcount] ? ` · ${HEADCOUNT[c.headcount]}` : ""}
+                    {c.headcount && HEADCOUNT[c.headcount] ? `, ${HEADCOUNT[c.headcount]}` : ""}
                   </span>
                   {c.directors.length > 0 && <span className="muted small">{c.directors.join(", ")}</span>}
                 </div>
@@ -235,7 +236,7 @@ export default function Business() {
     <div className="grid">
       <section className="card span-2">
         <div className="card-head">
-          <h2>Pipeline</h2>
+          <h2><KanbanSquare size={18} aria-hidden="true" />Pipeline</h2>
           <button className="ghost" onClick={() => setShowAdd(!showAdd)}>{showAdd ? "Annuler" : "+ Lead"}</button>
         </div>
 
@@ -288,7 +289,7 @@ export default function Business() {
                     <span className="muted small">
                       {l.segment && <span className="tag tiny">{l.segment}</span>}{" "}
                       {l.city || "—"}
-                      {l.next_action && <> · <span className={late ? "late" : ""}>{l.next_action}{l.next_action_date ? ` (${fmtDay(l.next_action_date)})` : ""}</span></>}
+                      {l.next_action && <>, <span className={late ? "late" : ""}>{l.next_action}{l.next_action_date ? ` (${fmtDay(l.next_action_date)})` : ""}</span></>}
                     </span>
                   </button>
                   <select value={l.status} onChange={(e) => leads.run(() => api.updateLead(l.id, { status: e.target.value })).then(stats.reload)}>
@@ -306,7 +307,7 @@ export default function Business() {
       <CompanySearch catalog={catalog} onAdded={refresh} />
 
       <section className="card">
-        <div className="card-head"><h2>API d'import</h2></div>
+        <div className="card-head"><h2><Plug size={18} aria-hidden="true" />API d'import</h2></div>
         <p className="small muted">
           Envoie des leads depuis un formulaire, un script ou n8n. Mets <code>LEADS_API_KEY</code> dans <code>.env</code>, puis :
         </p>
