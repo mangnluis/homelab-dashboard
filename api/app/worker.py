@@ -9,16 +9,18 @@ from datetime import date, datetime, timedelta
 
 import httpx
 from apscheduler.schedulers.blocking import BlockingScheduler
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import models  # noqa: F401
 from .db import Base, SessionLocal, engine
-from .models import GarminDaily, Project
+from .models import GarminActivity, GarminDaily, Project
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
 
-GARMIN_DAYS_BACK = 7
+# Premier lancement : historique plus long (série de semaines, moyenne FC repos)
+DAILY_DAYS, DAILY_BACKFILL = 7, 30
+ACTIVITY_DAYS, ACTIVITY_BACKFILL = 14, 365
 
 
 # ---------- Garmin ----------
@@ -56,17 +58,45 @@ def _day_summary(client, day: date) -> GarminDaily:
     )
 
 
+def _to_activity(a: dict) -> GarminActivity:
+    def num(key, factor=1.0, digits=1):
+        value = a.get(key)
+        return round(value * factor, digits) if value else None
+
+    return GarminActivity(
+        id=a["activityId"],
+        start_time=datetime.fromisoformat(a["startTimeLocal"]),
+        type_key=(a.get("activityType") or {}).get("typeKey", "unknown"),
+        name=a.get("activityName"),
+        duration_min=num("duration", 1 / 60),
+        distance_km=num("distance", 1 / 1000, 2),
+        elevation_gain_m=num("elevationGain", 1, 0),
+        avg_hr=int(a["averageHR"]) if a.get("averageHR") else None,
+        calories=int(a["calories"]) if a.get("calories") else None,
+    )
+
+
 def sync_garmin():
     if not (os.getenv("GARMIN_EMAIL") and os.getenv("GARMIN_PASSWORD")):
         log.info("Garmin non configuré (GARMIN_EMAIL/PASSWORD), synchro ignorée")
         return
     try:
         client = _garmin_client()
+        today = date.today()
         with SessionLocal() as db:
-            for i in range(GARMIN_DAYS_BACK):
-                db.merge(_day_summary(client, date.today() - timedelta(days=i)))
+            has_daily = db.scalar(select(func.count()).select_from(GarminDaily))
+            n_days = DAILY_DAYS if has_daily else DAILY_BACKFILL
+            for i in range(n_days):
+                db.merge(_day_summary(client, today - timedelta(days=i)))
+
+            has_acts = db.scalar(select(func.count()).select_from(GarminActivity))
+            span = ACTIVITY_DAYS if has_acts else ACTIVITY_BACKFILL
+            start = (today - timedelta(days=span)).isoformat()
+            raw = client.get_activities_by_date(start, today.isoformat()) or []
+            for a in raw:
+                db.merge(_to_activity(a))
             db.commit()
-        log.info("Garmin : %s jours synchronisés", GARMIN_DAYS_BACK)
+        log.info("Garmin : %s jours et %s activités synchronisés", n_days, len(raw))
     except Exception:
         log.exception("Échec de la synchro Garmin")
 

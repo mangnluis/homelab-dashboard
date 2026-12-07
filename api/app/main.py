@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from . import models  # noqa: F401  (enregistre les tables)
 from .db import Base, engine
-from .routers import garmin, projects, tasks
+from .routers import finance, garmin, leads, projects, sport, tasks
 
 
 @asynccontextmanager
@@ -25,4 +25,7 @@ def health():
 
 app.include_router(tasks.router)
 app.include_router(garmin.router)
+app.include_router(sport.router)
 app.include_router(projects.router)
+app.include_router(leads.router)
+app.include_router(finance.router)
