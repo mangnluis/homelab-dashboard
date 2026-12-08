@@ -1,8 +1,8 @@
-import { Landmark, PenLine, Flag, PiggyBank } from "lucide-react";
+import { Landmark, PenLine, Flag, PiggyBank, ArrowDownToLine } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtEur, fmtMonth, fmtNum, parseAmount, todayIso } from "../format";
+import { fmtEur, fmtMonth, parseAmount, todayIso } from "../format";
 import { LineChart, ProgressBar } from "../components/charts.jsx";
 
 const KINDS = {
@@ -17,7 +17,8 @@ const KINDS = {
 
 // ------------------------------------------------------------------ saisie du mois
 const SOURCE_LABEL = {
-  planned: "prévue",
+  accounts: "réparti par compte",
+  planned: "prévue, au prorata des soldes",
   measured: "mesurée",
   simulated: "simulée",
   none: "pas encore mesurable",
@@ -106,55 +107,172 @@ function MonthEntry({ accounts, snapshots, onSaved }) {
   );
 }
 
-/** Épargne mensuelle prévue : sert à la projection tant que l'historique est court. */
-function PlannedSaving({ summary, onSaved }) {
-  const [value, setValue] = useState("");
+const toField = (v) => (v == null ? "" : String(v).replace(".", ","));
+const rateFmt = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 2 });
+const fmtRate = (r) => (r == null ? "—" : `${rateFmt.format(r)} %`);
+
+/** Répartition de l'apport mensuel entre les comptes : chaque compte garde son taux. */
+function Contributions({ accounts, summary, onSaved }) {
+  const [values, setValues] = useState({});
   const [msg, setMsg] = useState(null);
-  const current = summary.planned_monthly_saving;
-  useEffect(() => { setValue(current == null ? "" : String(current).replace(".", ",")); }, [current]);
+  const [busy, setBusy] = useState(false);
+  const key = accounts.map((a) => `${a.id}:${a.monthly_contribution}`).join(",");
+  useEffect(() => {
+    setValues(Object.fromEntries(accounts.map((a) => [a.id, toField(a.monthly_contribution)])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+
+  const parsed = accounts.map((a) => ({ a, amount: parseAmount(values[a.id] ?? "") }));
+  const invalid = parsed.filter((p) => Number.isNaN(p.amount));
+  const total = parsed.reduce((t, p) => t + (Number.isNaN(p.amount) || p.amount === null ? 0 : p.amount), 0);
+  const byId = Object.fromEntries((summary?.by_account || []).map((b) => [b.account_id, b]));
+  const simulated = summary?.saving_source === "simulated";
 
   const submit = async (e) => {
     e.preventDefault();
-    const amount = parseAmount(value);
-    if (Number.isNaN(amount)) {
-      setMsg({ tone: "critical", text: `« ${value} » n'est pas un montant (ex. 400 ou 1 200,50 €).` });
+    if (invalid.length) {
+      setMsg({ tone: "critical", text: `Montant non reconnu : ${invalid.map((p) => p.a.name).join(", ")} (ex. 300 ou 1 200,50 €).` });
       return;
     }
+    const changed = parsed.filter((p) => p.amount !== (p.a.monthly_contribution ?? null));
+    if (!changed.length) return setMsg({ tone: "good", text: "Rien n'a changé." });
+    setBusy(true);
     try {
-      await api.saveFinanceSettings({ planned_monthly_saving: amount });
-      setMsg({ tone: "good", text: amount === null ? "Épargne prévue retirée" : "Épargne prévue enregistrée" });
+      await Promise.all(changed.map((p) => api.updateAccount(p.a.id, { monthly_contribution: p.amount })));
+      setMsg({ tone: "good", text: "Répartition enregistrée" });
       onSaved();
     } catch (err) {
       setMsg({ tone: "critical", text: err.message });
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <form className="planned" onSubmit={submit} noValidate>
-      <label className="field inline">
-        <span className="muted small">Épargne mensuelle prévue</span>
-        <input inputMode="decimal" placeholder="ex. 400" value={value}
-          aria-invalid={Number.isNaN(parseAmount(value)) || undefined}
-          onChange={(e) => { setValue(e.target.value); setMsg(null); }} />
-        <span className="muted small">€</span>
-        <button type="submit" className="secondary">Enregistrer</button>
-      </label>
-      <p className="muted small">
-        Utilisée pour la projection tant que tu as moins de {summary.min_history_months} mois saisis
-        ({summary.history_months} pour l'instant), ensuite l'épargne mesurée prend le relais.
-      </p>
+    <form onSubmit={submit} noValidate className="stack gap">
+      {summary?.saving_source === "planned" && (
+        <p className="due-banner">
+          Ton épargne prévue de {fmtEur(summary.planned_monthly_saving)} / mois est pour l'instant répartie au prorata
+          des soldes. Indique ce que tu verses vraiment sur chaque compte pour des intérêts justes.
+        </p>
+      )}
+      <ul className="list contrib-list">
+        {parsed.map(({ a, amount }) => {
+          const b = byId[a.id];
+          return (
+            <li key={a.id}>
+              <div className="stack grow">
+                <span>{a.name}</span>
+                <span className="muted small">
+                  {fmtRate(a.annual_rate)}
+                  {b && <>, ≈ {fmtEur(b.interest_12m)} d'intérêts sur 12 mois</>}
+                  {b?.measured_contribution != null && <>, mesuré {fmtEur(b.measured_contribution)} / mois</>}
+                </span>
+                {b?.full_month && (
+                  <span className="small late">
+                    Plafond atteint vers {fmtMonth(b.full_month)} : {fmtEur(b.unplaced)} / mois à placer ailleurs
+                  </span>
+                )}
+              </div>
+              <label className="contrib-input">
+                <span className="sr-only">Apport mensuel sur {a.name}</span>
+                <input inputMode="decimal" placeholder={b && summary.saving_source !== "accounts" ? String(Math.round(b.contribution)) : "0"}
+                  value={values[a.id] ?? ""} aria-invalid={Number.isNaN(amount) || undefined}
+                  onChange={(e) => { setValues({ ...values, [a.id]: e.target.value }); setMsg(null); }} />
+                <span className="muted small">€</span>
+              </label>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="row-between contrib-total">
+        <span>Total <strong className="num-wide">{fmtEur(total)}</strong> / mois</span>
+        <button type="submit" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+      </div>
+      {summary?.measured_saving != null && (
+        <p className="muted small">Épargne mesurée sur ton historique : {fmtEur(summary.measured_saving)} / mois.</p>
+      )}
       {msg && <p className={`small ink-${msg.tone}`} role={msg.tone === "critical" ? "alert" : "status"}>{msg.text}</p>}
     </form>
   );
 }
 
+/** Une ligne de compte, avec édition du taux et du plafond. */
+function AccountRow({ account: a, balance, horizon, onRun }) {
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState(null);
+  const [err, setErr] = useState(null);
+  const edit = () => {
+    setForm({ name: a.name, kind: a.kind, annual_rate: toField(a.annual_rate), ceiling: toField(a.ceiling) });
+    setErr(null);
+    setOpen(true);
+  };
+  const save = async (e) => {
+    e.preventDefault();
+    const rate = parseAmount(form.annual_rate.replace("%", ""));
+    const ceiling = parseAmount(form.ceiling);
+    if (!form.name.trim()) return setErr("Le compte doit avoir un nom.");
+    if (Number.isNaN(rate)) return setErr(`Taux « ${form.annual_rate} » illisible (ex. 1,7).`);
+    if (Number.isNaN(ceiling) || (ceiling !== null && ceiling <= 0)) return setErr(`Plafond « ${form.ceiling} » illisible (ex. 22 950).`);
+    const ok = await onRun(() => api.updateAccount(a.id, {
+      name: form.name.trim(), kind: form.kind, annual_rate: rate ?? 0, ceiling,
+    }));
+    if (ok) setOpen(false);
+  };
+
+  return (
+    <li className={`lead ${a.active ? "" : "done"}`}>
+      <div className="lead-row">
+        <div className="stack grow">
+          <span>{a.name}</span>
+          <span className="muted small">
+            {KINDS[a.kind]}, {fmtRate(a.annual_rate)}
+            {a.ceiling != null && <>, plafond {fmtEur(a.ceiling)}</>}
+          </span>
+        </div>
+        <div className="stack right">
+          <strong className="small">{balance ? fmtEur(balance.balance) : "—"}</strong>
+          {balance && a.active && (
+            <span className="muted small">{fmtEur(balance.projected_balance)} en {fmtMonth(horizon)}</span>
+          )}
+        </div>
+        <button className="ghost small" aria-expanded={open} onClick={() => (open ? setOpen(false) : edit())}>
+          {open ? "Fermer" : "Modifier"}
+        </button>
+      </div>
+      {open && form && (
+        <form className="detail stack gap" onSubmit={save} noValidate>
+          <label className="field"><span className="muted small">Nom</span>
+            <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+          <div className="row wrap">
+            <label className="field grow"><span className="muted small">Type</span>
+              <select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>
+                {Object.entries(KINDS).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
+              </select></label>
+            <label className="field grow"><span className="muted small">Taux annuel %</span>
+              <input inputMode="decimal" value={form.annual_rate} onChange={(e) => setForm({ ...form, annual_rate: e.target.value })} /></label>
+            <label className="field grow"><span className="muted small">Plafond € (facultatif)</span>
+              <input inputMode="decimal" placeholder="ex. 22 950" value={form.ceiling} onChange={(e) => setForm({ ...form, ceiling: e.target.value })} /></label>
+          </div>
+          {err && <p className="error" role="alert">{err}</p>}
+          <div className="row-between">
+            <button type="button" className="ghost small" onClick={() => onRun(() => api.updateAccount(a.id, { active: !a.active }))}>
+              {a.active ? "Archiver" : "Réactiver"}
+            </button>
+            <button type="submit">Enregistrer</button>
+          </div>
+        </form>
+      )}
+    </li>
+  );
+}
+
 function savingSub(s) {
+  if (s.saving_source === "accounts") return "réparti par compte";
   if (s.saving_source === "measured") return `mesurée sur ${Math.min(s.history_months - 1, 6)} mois`;
-  if (s.saving_source === "planned") {
-    return s.measured_saving != null ? `prévue (mesurée : ${fmtEur(s.measured_saving)})` : "prévue";
-  }
+  if (s.saving_source === "planned") return "prévue, à répartir";
   if (s.saving_source === "simulated") return "simulée";
-  return "saisis 2 mois ou une épargne prévue";
+  return "indique tes apports";
 }
 
 // ------------------------------------------------------------------ page
@@ -183,7 +301,7 @@ export default function Finances() {
     setFormError(null);
     accounts.run(() => api.createAccount({
       name: newAccount.name.trim(), kind: newAccount.kind, annual_rate: rate ?? 0,
-    })).then((ok) => ok && setNewAccount({ name: "", kind: "livret", annual_rate: "" }));
+    })).then((ok) => { if (ok) { setNewAccount({ name: "", kind: "livret", annual_rate: "" }); summary.reload(); } });
   };
 
   const addGoal = (e) => {
@@ -210,14 +328,19 @@ export default function Finances() {
         </div>
         {s && s.months.length > 0 ? (
           <>
-            <div className="tiles three">
+            <div className="tiles four">
               <div className="tile"><span>Total</span><strong>{fmtEur(s.latest_total)}</strong></div>
               <div className="tile">
-                <span>Épargne / mois</span>
+                <span>Apport / mois</span>
                 <strong>{fmtEur(s.monthly_saving)}</strong>
                 <span className={`small source-${s.saving_source}`}>{savingSub(s)}</span>
               </div>
-              <div className="tile"><span>Rendement moyen</span><strong>{fmtNum(s.weighted_rate, " %")}</strong></div>
+              <div className="tile">
+                <span>Intérêts 12 mois</span>
+                <strong>{fmtEur(s.interest_12m)}</strong>
+                <span className="small">{fmtEur(s.interest_to_horizon)} d'ici {fmtMonth(s.horizon)}</span>
+              </div>
+              <div className="tile"><span>Rendement moyen</span><strong>{fmtRate(s.weighted_rate)}</strong></div>
             </div>
             <LineChart
               points={s.months.map((m) => ({ x: m.month, y: m.total, projected: m.projected }))}
@@ -239,13 +362,22 @@ export default function Finances() {
             )}
             <p className="muted small">
               Pointillés : projection jusqu'à {fmtMonth(s.horizon)} avec {fmtEur(s.monthly_saving)} par mois
-              ({SOURCE_LABEL[s.saving_source]}) + intérêts estimés.
+              ({SOURCE_LABEL[s.saving_source]}), intérêts calculés compte par compte avec leur taux.
             </p>
-            <div className="divider" />
-            <PlannedSaving summary={s} onSaved={summary.reload} />
           </>
         ) : (
           <p className="muted">Ajoute tes comptes puis saisis ton premier mois pour voir la courbe.</p>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="card-head">
+          <h2><ArrowDownToLine size={18} aria-hidden="true" />Apports mensuels</h2>
+        </div>
+        {active.length > 0 ? (
+          <Contributions accounts={active} summary={s} onSaved={() => { accounts.reload(); summary.reload(); }} />
+        ) : (
+          <p className="muted">Ajoute un compte pour répartir ton épargne.</p>
         )}
       </section>
 
@@ -288,26 +420,14 @@ export default function Finances() {
         </form>
       </section>
 
-      <section className="card">
+      <section className="card span-2">
         <div className="card-head"><h2><PiggyBank size={18} aria-hidden="true" />Comptes</h2></div>
         <ul className="list">
-          {(accounts.data || []).map((a) => {
-            const bal = s?.by_account.find((b) => b.account_id === a.id);
-            return (
-              <li key={a.id} className={a.active ? "" : "done"}>
-                <div className="stack">
-                  <span>{a.name}</span>
-                  <span className="muted small">{KINDS[a.kind]}, {fmtNum(a.annual_rate, " %")}</span>
-                </div>
-                <div className="row-end">
-                  <strong className="small">{bal ? fmtEur(bal.balance) : "—"}</strong>
-                  <button className="ghost small" onClick={() => accounts.run(() => api.updateAccount(a.id, { active: !a.active }))}>
-                    {a.active ? "Archiver" : "Réactiver"}
-                  </button>
-                </div>
-              </li>
-            );
-          })}
+          {(accounts.data || []).map((a) => (
+            <AccountRow key={a.id} account={a} horizon={s?.horizon}
+              balance={s?.by_account.find((b) => b.account_id === a.id)}
+              onRun={async (action) => { const ok = await accounts.run(action); if (ok) summary.reload(); return ok; }} />
+          ))}
         </ul>
         <form className="row wrap" onSubmit={addAccount}>
           <input placeholder="Nom (ex. Livret Jeune)" value={newAccount.name} onChange={(e) => setNewAccount({ ...newAccount, name: e.target.value })} />

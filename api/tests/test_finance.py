@@ -73,3 +73,76 @@ def test_goal_eta_uses_planned_saving():
     g = out["goals"][0]
     assert g["eta"] == date(2027, 2, 1)  # 1000 + 4 x 500
     assert g["on_track"] is True
+
+
+# ------------------------------------------------------------------ apports par compte
+def acc(id, rate, contribution=None, ceiling=None, active=True):
+    return NS(id=id, name=f"C{id}", kind="livret", annual_rate=rate, active=active,
+              monthly_contribution=contribution, ceiling=ceiling)
+
+
+def snap(account_id, balance, month=date(2026, 12, 1)):
+    return NS(account_id=account_id, month=month, balance=balance)
+
+
+def test_contributions_per_account_count_their_own_rate():
+    # 1 200 € par mois sur le compte à 12 %, rien sur le compte à 0 %
+    accounts = [acc(1, 12.0, 1200), acc(2, 0.0, 0)]
+    out = finance.summarize(accounts, [snap(1, 0), snap(2, 10_000)], [], HORIZON)
+    assert out["saving_source"] == "accounts"
+    assert out["monthly_saving"] == 1200
+    c1 = next(b for b in out["by_account"] if b["account_id"] == 1)
+    c2 = next(b for b in out["by_account"] if b["account_id"] == 2)
+    # solde après 12 mois = 1 200 x (1,01^12 - 1) / 0,01 ; intérêts = solde - 12 apports
+    assert c1["interest_12m"] == pytest.approx(1200 * (1.01 ** 12 - 1) / 0.01 - 12 * 1200, abs=0.01)
+    assert c2["interest_12m"] == 0
+    # au prorata des soldes, tout serait parti sur le compte à 0 % : aucun intérêt
+    assert out["interest_12m"] > 600
+
+
+def test_global_plan_ignored_once_accounts_have_contributions():
+    accounts = [acc(1, 0.0, 300), acc(2, 0.0)]  # compte 2 non renseigné = 0
+    out = finance.summarize(accounts, [snap(1, 0), snap(2, 0)], [], HORIZON, planned_saving=800)
+    assert out["saving_source"] == "accounts"
+    assert out["monthly_saving"] == 300
+
+
+def test_legacy_global_plan_split_by_balance():
+    accounts = [acc(1, 0.0), acc(2, 0.0)]
+    out = finance.summarize(accounts, [snap(1, 3000), snap(2, 1000)], [], HORIZON, planned_saving=800)
+    assert out["saving_source"] == "planned"
+    contrib = {b["account_id"]: b["contribution"] for b in out["by_account"]}
+    assert contrib == {1: 600, 2: 200}
+
+
+def test_simulation_follows_contribution_split():
+    accounts = [acc(1, 0.0, 100), acc(2, 0.0, 300)]
+    out = finance.summarize(accounts, [snap(1, 0), snap(2, 0)], [], HORIZON, monthly_saving_override=800)
+    assert out["saving_source"] == "simulated"
+    contrib = {b["account_id"]: b["contribution"] for b in out["by_account"]}
+    assert contrib == {1: 200, 2: 600}
+
+
+def test_ceiling_stops_contribution():
+    accounts = [acc(1, 0.0, 500, ceiling=1600)]
+    out = finance.summarize(accounts, [snap(1, 1000)], [], HORIZON)
+    c = out["by_account"][0]
+    assert c["full_month"] == date(2027, 2, 1)  # 1 500 en janv., plafond touché en févr.
+    assert c["unplaced"] == 500
+    assert c["projected_balance"] == 1600
+
+
+def test_measured_per_account_after_history():
+    accounts = [acc(1, 0.0), acc(2, 0.0)]
+    snapshots = [snap(1, 0), snap(2, 0),
+                 snap(1, 100, date(2027, 1, 1)), snap(2, 50, date(2027, 1, 1))]
+    out = finance.summarize(accounts, snapshots, [], HORIZON)
+    assert out["saving_source"] == "measured"
+    assert {b["account_id"]: b["measured_contribution"] for b in out["by_account"]} == {1: 100, 2: 50}
+
+
+def test_archived_account_gets_no_contribution():
+    accounts = [acc(1, 0.0, 200, active=False), acc(2, 0.0, 100)]
+    out = finance.summarize(accounts, [snap(1, 500), snap(2, 0)], [], HORIZON)
+    assert out["monthly_saving"] == 100
+    assert out["latest_total"] == 500

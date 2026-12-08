@@ -138,7 +138,7 @@ function FinanceGlance() {
         <div className="tile"><span>Patrimoine</span><strong>{fmtEur(data.latest_total)}</strong></div>
         <div className="tile">
           <span>Épargne par mois</span><strong>{fmtEur(data.monthly_saving)}</strong>
-          <span className="small">{{ planned: "prévue", measured: "mesurée", none: "à mesurer" }[data.saving_source]}</span>
+          <span className="small">{{ accounts: "par compte", planned: "prévue", measured: "mesurée", simulated: "simulée", none: "à indiquer" }[data.saving_source]}</span>
         </div>
       </div>
     </a>

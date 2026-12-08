@@ -430,8 +430,18 @@ button.secondary { background: var(--accent-soft); color: var(--accent); min-hei
 .brief-hello .day-theme { margin-left: 4px; }
 .source-planned, .source-simulated { color: var(--accent) !important; font-weight: 600; }
 .source-none { color: var(--warning) !important; }
-.planned .field.inline { flex-wrap: wrap; margin-top: 0; }
-.planned p { margin: 6px 0 0; }
+
+/* ---------- finances : apports par compte */
+.contrib-list > li { align-items: flex-start; }
+.list .contrib-input { display: flex; align-items: center; gap: 6px; flex: 0 0 auto; cursor: auto; }
+.list .detail .field { flex-direction: column; align-items: stretch; gap: 4px; cursor: auto; min-height: 0; }
+.list .detail .row.wrap > .field { flex: 1 1 140px; }
+.list .detail select { width: 100%; }
+.contrib-input input { width: 104px; flex: 0 0 auto; text-align: right; }
+.contrib-total { border-top: 1px solid var(--line); padding-top: 12px; }
+.contrib-total strong { font-size: 1.15rem; margin: 0 2px; }
+.stack.right { align-items: flex-end; }
+.source-accounts { color: var(--accent) !important; font-weight: 600; }
 
 /* bascule à deux options */
 .segmented { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }

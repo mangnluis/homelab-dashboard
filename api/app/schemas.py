@@ -287,6 +287,9 @@ class AccountIn(BaseModel):
     kind: AccountKind = "livret"
     annual_rate: float = Field(default=0.0, ge=-20, le=50)
     active: bool = True
+    # null = apport non renseigné / pas de plafond
+    monthly_contribution: OptionalAmount = Field(default=None, ge=-100_000, le=100_000)
+    ceiling: OptionalAmount = Field(default=None, gt=0)
 
 
 class AccountUpdate(PatchModel):
@@ -296,6 +299,8 @@ class AccountUpdate(PatchModel):
     kind: AccountKind | None = None
     annual_rate: float | None = Field(default=None, ge=-20, le=50)
     active: bool | None = None
+    monthly_contribution: OptionalAmount = Field(default=None, ge=-100_000, le=100_000)
+    ceiling: OptionalAmount = Field(default=None, gt=0)
 
 
 class AccountOut(AccountIn):
@@ -355,7 +360,18 @@ class AccountBalance(BaseModel):
     account_id: int
     name: str
     kind: str
+    active: bool
+    annual_rate: float
     balance: float
+    planned_contribution: float | None   # saisi sur le compte
+    measured_contribution: float | None  # mesuré sur l'historique, intérêts retirés
+    contribution: float                  # utilisé dans la projection
+    ceiling: float | None
+    full_month: date | None              # mois où le plafond bloque l'apport
+    unplaced: float                      # apport mensuel qui ne rentre plus, une fois plein
+    interest_12m: float
+    interest_to_horizon: float
+    projected_balance: float             # à l'horizon
 
 
 class FinanceSettingsIn(BaseModel):
@@ -367,7 +383,7 @@ class FinanceSettingsOut(FinanceSettingsIn):
     pass
 
 
-SavingSource = Literal["measured", "planned", "simulated", "none"]
+SavingSource = Literal["accounts", "measured", "planned", "simulated", "none"]
 
 
 class FinanceSummary(BaseModel):
@@ -380,6 +396,8 @@ class FinanceSummary(BaseModel):
     history_months: int
     min_history_months: int
     weighted_rate: float
+    interest_12m: float
+    interest_to_horizon: float
     horizon: date
     months: list[MonthPoint]
     by_account: list[AccountBalance]

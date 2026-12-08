@@ -236,6 +236,11 @@ class FinanceAccount(Base):
     kind: Mapped[str] = mapped_column(String(30), default="livret")
     annual_rate: Mapped[float] = mapped_column(Float, default=0.0)  # en %
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Apport mensuel prévu sur ce compte (null = non renseigné) : la projection
+    # applique le taux de chaque compte à son propre apport
+    monthly_contribution: Mapped[float | None] = mapped_column(Float, default=None)
+    # Plafond de versement (Livret A 22 950 €...) : au-delà, l'apport n'est plus placé
+    ceiling: Mapped[float | None] = mapped_column(Float, default=None)
 
     snapshots: Mapped[list["FinanceSnapshot"]] = relationship(
         back_populates="account", cascade="all, delete-orphan"
