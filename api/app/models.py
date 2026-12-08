@@ -52,6 +52,7 @@ class GarminDaily(Base):
     stress_max: Mapped[int | None]
     # Body Battery
     body_battery_max: Mapped[int | None]
+    body_battery_current: Mapped[int | None]  # dernière valeur mesurée (fin de journée pour les jours passés)
     bb_lowest: Mapped[int | None]
     bb_charged: Mapped[int | None]
     bb_drained: Mapped[int | None]
@@ -131,6 +132,25 @@ class GarminRaw(Base):
     kind: Mapped[str] = mapped_column(String(40), primary_key=True)
     payload: Mapped[dict | list | None] = mapped_column(JSON, default=None)
     fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# kind de la ligne garmin_raw écrite par le worker à chaque synchro qui a reçu des
+# données : heure de « dernière mise à jour » et marqueur « historique initial fait ».
+GARMIN_SYNC_KIND = "sync"
+
+
+class SyncRequest(Base):
+    """Demande de synchro Garmin faite depuis l'app (bouton « Synchroniser »).
+    L'API l'écrit, le worker la traite : seul le worker a les jetons Garmin."""
+
+    __tablename__ = "sync_requests"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    requested_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    ok: Mapped[bool | None] = mapped_column(Boolean, default=None)
+    message: Mapped[str | None] = mapped_column(Text, default=None)
 
 
 # ---------------------------------------------------------------- Projets dev

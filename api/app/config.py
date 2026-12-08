@@ -1,7 +1,7 @@
 """Réglages lus depuis l'environnement (.env)."""
 
 import os
-from datetime import date
+from datetime import date, timedelta
 
 
 def _set(name: str, default: str) -> set[str]:
@@ -19,6 +19,9 @@ HIKE_ACTIVITY_TYPES = _set(
 
 # --- Santé
 SLEEP_GOAL_H = float(os.getenv("SLEEP_GOAL_H", "8"))
+# Bouton « Synchroniser » : une demande non prise en charge par le worker dans ce
+# délai (worker arrêté) expire au lieu d'être exécutée des heures plus tard
+SYNC_REQUEST_TTL = timedelta(minutes=10)
 
 # --- Finances : horizon de projection (fin de l'alternance par défaut)
 FINANCE_HORIZON = date.fromisoformat(os.getenv("FINANCE_HORIZON", "2028-10") + "-01")

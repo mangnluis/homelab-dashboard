@@ -66,6 +66,7 @@ def parse_stats(s: dict | None) -> dict:
         "stress_avg": _int(s.get("averageStressLevel")),
         "stress_max": _int(s.get("maxStressLevel")),
         "body_battery_max": s.get("bodyBatteryHighestValue"),
+        "body_battery_current": s.get("bodyBatteryMostRecentValue"),
         "bb_lowest": s.get("bodyBatteryLowestValue"),
         "bb_charged": s.get("bodyBatteryChargedValue"),
         "bb_drained": s.get("bodyBatteryDrainedValue"),

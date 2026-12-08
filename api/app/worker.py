@@ -5,8 +5,9 @@ Lancement : python -m app.worker
 
 import logging
 import os
+import threading
 import time
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 import httpx
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -14,11 +15,14 @@ from sqlalchemy import func, select
 
 from . import models  # noqa: F401
 from .db import SessionLocal, sync_schema
-from .models import GarminActivity, GarminDaily, GarminRaw, Project
+from . import config
+from .models import GARMIN_SYNC_KIND, GarminActivity, GarminDaily, GarminRaw, Project, SyncRequest
 from .services import garmin_parse as gp
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger("worker")
+# Le job « demandes de synchro » tourne toutes les 10 s : on coupe le bavardage d'APScheduler
+logging.getLogger("apscheduler").setLevel(logging.WARNING)
 
 # Synchro courante : quelques jours (sommeil/VFC se finalisent le matin).
 # Premier lancement : historique plus long pour les moyennes et tendances.
@@ -78,10 +82,13 @@ def _upsert_daily(db, day: date, values: dict):
 
 def _store_raw(db, day: date, kind: str, payload):
     if payload is not None:
-        db.merge(GarminRaw(day=day, kind=kind, payload=payload))
+        # fetched_at explicite : le server_default ne joue qu'à l'insertion, pas au merge
+        db.merge(GarminRaw(day=day, kind=kind, payload=payload,
+                           fetched_at=datetime.now(timezone.utc)))
 
 
-def _sync_day(client, db, day: date):
+def _sync_day(client, db, day: date) -> bool:
+    """Renvoie True si Garmin a répondu à au moins un endpoint pour ce jour."""
     iso = day.isoformat()
     stats = _safe("stats", client.get_stats, iso)
     sleep = _safe("sommeil", client.get_sleep_data, iso)
@@ -102,9 +109,11 @@ def _sync_day(client, db, day: date):
         hrv = {k: v for k, v in hrv.items() if k != "hrvReadings"}
     if isinstance(sleep, dict):
         sleep = {k: sleep.get(k) for k in ("dailySleepDTO",)}
-    for kind, payload in [("stats", stats), ("sleep", sleep), ("hrv", hrv),
-                          ("readiness", readiness), ("training_status", status)]:
+    payloads = [("stats", stats), ("sleep", sleep), ("hrv", hrv),
+                ("readiness", readiness), ("training_status", status)]
+    for kind, payload in payloads:
         _store_raw(db, day, kind, payload)
+    return any(payload is not None for _, payload in payloads)
 
 
 def _sync_ranges(client, db, today: date, backfill: bool):
@@ -138,37 +147,112 @@ def _sync_snapshots(client, db, today: date):
     _store_raw(db, today, "personal_record_types", _safe("types de records", client.get_personal_record_types))
 
 
-def sync_garmin():
+# Synchro horaire et synchro du bouton ne doivent jamais tourner en même temps
+_sync_lock = threading.Lock()
+
+
+class GarminNotConfigured(Exception):
+    pass
+
+
+def _run_garmin_sync() -> str:
+    """Une synchro complète. Renvoie un résumé lisible, lève une exception en cas d'échec."""
     if not garmin_configured():
-        log.info("Garmin non connecté : lance garmin-login.cmd (ou python -m app.garmin_login)")
+        raise GarminNotConfigured("Garmin non connecté : lance deploy/garmin-login.sh sur le serveur")
+    client = _garmin_client()
+    today = date.today()
+    with SessionLocal() as db:
+        # Historique initial tant qu'aucune synchro n'a abouti (indépendant des
+        # données présentes : sans montre la nuit, sleep_score reste vide).
+        backfill = not db.scalar(select(func.count()).select_from(GarminRaw).where(
+            GarminRaw.kind == GARMIN_SYNC_KIND))
+        n_days = DAILY_BACKFILL if backfill else DAILY_DAYS
+        got_data = False
+        for i in range(n_days):
+            got_data |= _sync_day(client, db, today - timedelta(days=i))
+            db.commit()
+            time.sleep(PAUSE_S)
+        _sync_ranges(client, db, today, backfill)
+
+        has_acts = db.scalar(select(func.count()).select_from(GarminActivity))
+        span = ACTIVITY_DAYS if has_acts and not backfill else ACTIVITY_BACKFILL
+        raw = _safe("activités", client.get_activities_by_date,
+                    (today - timedelta(days=span)).isoformat(), today.isoformat()) or []
+        for a in raw:
+            db.merge(GarminActivity(**gp.parse_activity(a)))
+
+        _sync_snapshots(client, db, today)
+        if got_data or raw:
+            _store_raw(db, today, GARMIN_SYNC_KIND,
+                       {"days": n_days, "activities": len(raw), "backfill": backfill})
+            summary = (f"{n_days} jours et {len(raw)} activités synchronisés"
+                       + (" (historique initial)" if backfill else ""))
+        else:
+            summary = "Garmin n'a renvoyé aucune donnée"
+            log.warning("Garmin : aucune donnée reçue, synchro non marquée comme réussie")
+        db.commit()
+    _save_tokens(client)
+    return summary
+
+
+def _error_message(exc: Exception) -> str:
+    name = type(exc).__name__
+    if isinstance(exc, GarminNotConfigured):
+        return str(exc)
+    if "Authentication" in name:
+        return "Connexion Garmin refusée : relance deploy/garmin-login.sh sur le serveur"
+    if "TooManyRequests" in name:
+        return "Garmin limite les requêtes : réessaie dans quelques minutes"
+    return f"Échec de la synchro ({name}) : voir docker compose logs worker"
+
+
+def sync_garmin():
+    """Synchro horaire. Saute son tour si une synchro manuelle est déjà en cours."""
+    if not _sync_lock.acquire(blocking=False):
+        log.info("Garmin : synchro déjà en cours, tour horaire sauté")
         return
     try:
-        client = _garmin_client()
-        today = date.today()
-        with SessionLocal() as db:
-            backfill = not db.scalar(select(func.count()).select_from(GarminDaily).where(
-                GarminDaily.sleep_score.is_not(None)))
-            n_days = DAILY_BACKFILL if backfill else DAILY_DAYS
-            for i in range(n_days):
-                _sync_day(client, db, today - timedelta(days=i))
-                db.commit()
-                time.sleep(PAUSE_S)
-            _sync_ranges(client, db, today, backfill)
-
-            has_acts = db.scalar(select(func.count()).select_from(GarminActivity))
-            span = ACTIVITY_DAYS if has_acts and not backfill else ACTIVITY_BACKFILL
-            raw = _safe("activités", client.get_activities_by_date,
-                        (today - timedelta(days=span)).isoformat(), today.isoformat()) or []
-            for a in raw:
-                db.merge(GarminActivity(**gp.parse_activity(a)))
-
-            _sync_snapshots(client, db, today)
-            db.commit()
-        _save_tokens(client)
-        log.info("Garmin : %s jours et %s activités synchronisés%s",
-                 n_days, len(raw), " (historique initial)" if backfill else "")
+        log.info("Garmin : %s", _run_garmin_sync())
+    except GarminNotConfigured as exc:
+        log.info("%s", exc)
     except Exception:
         log.exception("Échec de la synchro Garmin")
+    finally:
+        _sync_lock.release()
+
+
+def process_sync_requests():
+    """Traite les demandes du bouton « Synchroniser » de l'app (vérifié toutes les 10 s).
+    Plusieurs clics rapprochés donnent une seule synchro ; une demande restée en
+    attente trop longtemps (worker arrêté) expire au lieu d'être exécutée en retard."""
+    now = datetime.now(timezone.utc)
+    with SessionLocal() as db:
+        pending = db.scalars(
+            select(SyncRequest).where(SyncRequest.started_at.is_(None)).order_by(SyncRequest.id)
+        ).all()
+        if not pending:
+            return
+        fresh = [r for r in pending if now - r.requested_at < config.SYNC_REQUEST_TTL]
+        for r in pending:
+            r.started_at = now
+            if r not in fresh:
+                r.finished_at, r.ok, r.message = now, False, "Demande expirée"
+        db.commit()
+        if not fresh:
+            return
+
+        log.info("Garmin : synchro demandée depuis l'app")
+        with _sync_lock:  # attend la fin d'une éventuelle synchro horaire
+            try:
+                ok, message = True, _run_garmin_sync()
+                log.info("Garmin : %s", message)
+            except Exception as exc:
+                log.exception("Échec de la synchro Garmin demandée depuis l'app")
+                ok, message = False, _error_message(exc)
+        done = datetime.now(timezone.utc)
+        for r in fresh:
+            r.finished_at, r.ok, r.message = done, ok, message
+        db.commit()
 
 
 # ------------------------------------------------------------------ GitHub
@@ -213,6 +297,7 @@ def main():
     now = datetime.now()
     scheduler.add_job(heartbeat, "interval", minutes=1)
     scheduler.add_job(sync_garmin, "interval", hours=1, next_run_time=now)
+    scheduler.add_job(process_sync_requests, "interval", seconds=10)
     scheduler.add_job(sync_github, "interval", hours=1, next_run_time=now)
     log.info("Worker démarré")
     scheduler.start()

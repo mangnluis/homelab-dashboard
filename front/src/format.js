@@ -39,3 +39,16 @@ export const fmtDuration = (s) => {
 
 /** secondes par km -> "5:30 /km" */
 export const fmtPace = (s) => (s ? `${fmtDuration(s)} /km` : "—");
+
+const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+
+/** Horodatage ISO -> "aujourd'hui à 14:05", "hier à 23:10" ou "le 3 déc. à 08:00" */
+export const fmtSyncTime = (iso) => {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+  const days = Math.round((startOfDay(new Date()) - startOfDay(d)) / 86_400_000);
+  if (days === 0) return `aujourd'hui à ${time}`;
+  if (days === 1) return `hier à ${time}`;
+  return `le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} à ${time}`;
+};

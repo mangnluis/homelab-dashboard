@@ -94,14 +94,14 @@ TS_NAME="$(tailscale status --json 2>/dev/null | grep -m1 '"DNSName"' | cut -d'"
 cat <<EOF
 
 Installation terminée.
-  - Dashboard en local   : http://$(hostname -I | awk '{print $1}')
-  - Via Tailscale        : http://${TS_NAME:-$(hostname)}
+  - Dashboard (sur le serveur uniquement) : http://127.0.0.1
+  - Téléphone / PC : https://${TS_NAME:-<machine>.<tailnet>.ts.net} après l'étape 3 ci-dessous
   - Sauvegardes          : $REPO_DIR/backups (chaque nuit à 3 h, 14 jours)
 
 Étapes restantes :
   1. Connexion Garmin (une fois)    : bash deploy/garmin-login.sh
   2. Reprendre les données du PC    : bash deploy/restore.sh backups/<fichier>.dump
-  3. Adresse HTTPS pour téléphone/PC : sudo bash deploy/enable-https.sh
+  3. Accès téléphone/PC (obligatoire) : sudo bash deploy/enable-https.sh
   4. Déconnecte-toi / reconnecte-toi pour utiliser docker sans sudo.
   5. BIOS de l'OptiPlex : "AC Recovery" sur "Power On" (redémarrage après coupure).
 EOF

@@ -93,15 +93,19 @@ def readiness(day, baseline_rhr: float | None) -> dict:
         else:
             reasons.append(f"Nuit moyenne ({day.sleep_hours:.1f} h)")
 
-    if day.body_battery_max is not None:
-        if day.body_battery_max >= 60:
+    # Valeur actuelle (pour une séance ce soir), sinon le max du jour
+    bb = getattr(day, "body_battery_current", None)
+    if bb is None:
+        bb = day.body_battery_max
+    if bb is not None:
+        if bb >= 60:
             score += 1
-            reasons.append(f"Body Battery haute ({day.body_battery_max})")
-        elif day.body_battery_max < 30:
+            reasons.append(f"Body Battery haute ({bb})")
+        elif bb < 30:
             score -= 2
-            reasons.append(f"Body Battery basse ({day.body_battery_max})")
+            reasons.append(f"Body Battery basse ({bb})")
         else:
-            reasons.append(f"Body Battery moyenne ({day.body_battery_max})")
+            reasons.append(f"Body Battery moyenne ({bb})")
 
     if day.resting_hr is not None and baseline_rhr:
         delta = day.resting_hr - baseline_rhr

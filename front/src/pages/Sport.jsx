@@ -1,12 +1,13 @@
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace } from "../format";
+import { fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace, fmtSyncTime } from "../format";
 import { BarChart, LineChart, ProgressBar, SegmentBar, StackedBars } from "../components/charts.jsx";
 import GarminToday from "../components/Garmin.jsx";
 import Ring from "../components/Ring.jsx";
 import { SkeletonGrid } from "../components/Skeleton.jsx";
 import {
-  Activity, BedDouble, Dumbbell, Footprints, Gauge, HeartPulse, Lightbulb, ListChecks, Mountain, Timer,
+  Activity, BedDouble, Dumbbell, Footprints, Gauge, HeartPulse, Lightbulb, ListChecks, Mountain, RefreshCw, Timer,
 } from "lucide-react";
 
 // Rampes ordinales (une teinte, clair = plus intense sur fond sombre) — validées
@@ -190,7 +191,8 @@ function RecoveryCard({ recovery }) {
         </>
       )}
       <div className="tiles">
-        <Tile label="Body Battery max" value={fmtNum(lastBB?.high)} sub={lastBB ? `min ${fmtNum(lastBB.low)}` : null} />
+        <Tile label="Body Battery" value={fmtNum(lastBB?.current ?? lastBB?.high)}
+          sub={lastBB ? `max ${fmtNum(lastBB.high)}, min ${fmtNum(lastBB.low)}` : null} />
         <Tile label="Rechargé / dépensé" value={lastBB ? `+${fmtNum(lastBB.charged)} / −${fmtNum(lastBB.drained)}` : "—"} />
         <Tile label="SpO2 nuit (7 j)" value={fmtNum(recovery.spo2_avg_7, " %")} />
         <Tile label="Respiration (7 j)" value={fmtNum(recovery.respiration_avg_7, " /min")} sub={`stress moy. ${fmtNum(recovery.stress_avg_7)}`} />
@@ -354,6 +356,76 @@ function ActivityCard({ activity }) {
   );
 }
 
+// Le worker synchronise toutes les heures : sans données depuis 3 h, quelque chose bloque
+const SYNC_STALE_MS = 3 * 3600_000;
+// Au-delà, la montre n'a pas envoyé ses données à Garmin : le bouton n'y peut rien
+const DEVICE_STALE_MS = 2 * 3600_000;
+const POLL_MS = 2000, POLL_MAX = 90; // suivi de la synchro : 3 min max
+const ACTIVE = ["pending", "running"];
+
+const olderThan = (iso, ms) => Boolean(iso) && Date.now() - new Date(iso) > ms;
+
+function SyncBar({ lastSyncAt, deviceSyncAt, onSynced }) {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState(null); // { tone, text }
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; }, []);
+
+  const sync = async () => {
+    setBusy(true);
+    setResult(null);
+    try {
+      let st = await api.requestSync();
+      for (let i = 0; i < POLL_MAX && mounted.current && ACTIVE.includes(st.request?.state); i++) {
+        await new Promise((r) => setTimeout(r, POLL_MS));
+        st = await api.syncStatus();
+      }
+      if (!mounted.current) return;
+      const { state, message } = st.request || {};
+      if (state === "done") {
+        await onSynced();
+        setResult({ tone: "good", text: "Synchronisé" });
+      } else if (state === "error") {
+        setResult({ tone: "critical", text: message });
+      } else if (state === "expired") {
+        setResult({ tone: "critical", text: "Le worker n'a pas répondu : vérifie docker compose ps" });
+      } else {
+        setResult({ tone: "warning", text: "La synchro prend plus de temps que prévu, réessaie dans une minute" });
+      }
+    } catch (e) {
+      if (mounted.current) setResult({ tone: "critical", text: e.message });
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  };
+
+  const serverStale = olderThan(lastSyncAt, SYNC_STALE_MS);
+  const deviceStale = olderThan(deviceSyncAt, DEVICE_STALE_MS);
+
+  return (
+    <div className="sync-bar span-2">
+      <button type="button" className="ghost" onClick={sync} disabled={busy} aria-live="polite">
+        <RefreshCw size={16} aria-hidden="true" className={busy ? "spin" : ""} />
+        {busy ? "Synchronisation…" : "Synchroniser"}
+      </button>
+      <p className="small muted">
+        {lastSyncAt ? <>Données Garmin mises à jour {fmtSyncTime(lastSyncAt)}</> : "En attente de la première synchro Garmin"}
+        {deviceSyncAt && <>, montre synchronisée {fmtSyncTime(deviceSyncAt)}</>}
+      </p>
+      {result && <p className={`small ink-${result.tone}`} role="status">{result.text}</p>}
+      {serverStale && !busy && !result && (
+        <p className="small ink-warning">La synchro automatique semble bloquée (docker compose logs worker).</p>
+      )}
+      {deviceStale && !busy && (
+        <p className="small muted sync-hint">
+          Ta montre n'a rien envoyé depuis {fmtSyncTime(deviceSyncAt).replace(/^aujourd'hui à /, "")} : ouvre
+          l'app Garmin Connect sur ton téléphone pour qu'elle se synchronise, puis appuie sur Synchroniser.
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ page
 export default function Sport() {
   const summary = useApi(() => api.sportSummary(), [], { refreshMinutes: 5 });
@@ -374,6 +446,8 @@ export default function Sport() {
 
   return (
     <div className="grid">
+      <SyncBar lastSyncAt={h.last_sync_at} deviceSyncAt={h.device_sync_at}
+        onSynced={() => Promise.all([summary.reload(), health.reload()])} />
       <FormCard readiness={h.readiness} gym={s.readiness} today={s.today} />
       <InsightsCard insights={h.insights} />
       <SleepCard sleep={h.sleep} />
@@ -429,7 +503,6 @@ export default function Sport() {
         </ul>
       </section>
 
-      {h.last_sync && <p className="muted small span-2">Dernière journée synchronisée : {fmtDay(h.last_sync)}</p>}
     </div>
   );
 }

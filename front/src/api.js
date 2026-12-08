@@ -31,6 +31,8 @@ export const api = {
   // Sport
   sportSummary: () => request("/sport/summary"),
   sportHealth: () => request("/sport/health"),
+  requestSync: () => request("/sport/sync", { method: "POST" }),
+  syncStatus: () => request("/sport/sync"),
 
   // Projets dev
   listProjects: () => request("/projects"),

@@ -5,9 +5,9 @@ Dashboard perso auto-hébergé sur un Dell OptiPlex (Ubuntu, 8 Go RAM), accessib
 ## Architecture
 
 ```
-Téléphone / PC ──Tailscale──► OptiPlex
+Téléphone / PC ──Tailscale Serve (HTTPS)──► OptiPlex
                                │
-                          web (Caddy + front React buildé)  :80
+                          web (Caddy + front React buildé)  127.0.0.1:80
                                │ /api/*
                           api (FastAPI) ──── db (PostgreSQL)
                                                  ▲
@@ -29,7 +29,7 @@ cp .env.example .env    # puis remplir les valeurs
 docker compose up -d --build
 ```
 
-- Dashboard : http://localhost (ou http://optiplex via Tailscale)
+- Dashboard : http://localhost (ou `https://<machine>.<tailnet>.ts.net` via Tailscale Serve)
 - Doc API : http://localhost/api/docs
 
 ## Déploiement sur l'OptiPlex (Ubuntu, 24/24)
@@ -64,6 +64,8 @@ bash deploy/garmin-login.sh           # connexion Garmin (une fois)
 2. Sur l'OptiPlex : `sudo bash deploy/enable-https.sh` → affiche `https://<machine>.<tailnet>.ts.net`.
 3. Téléphone : ouvrir cette adresse puis « Ajouter à l'écran d'accueil » (l'app s'ouvre sans barre de navigateur). Activer le VPN Tailscale « toujours actif » (Android) ou « Connect on demand » (iOS).
 4. PC : épingler l'adresse (Chrome/Edge : « Installer l'application »).
+
+Le port 80 n'écoute que sur `127.0.0.1` (`WEB_BIND` dans `.env`) : l'API n'a pas d'authentification, elle n'est donc pas exposée au réseau local. Tailscale Serve est le seul accès depuis l'extérieur de la machine. `WEB_BIND=0.0.0.0` rouvre le port à tout le réseau local (déconseillé).
 
 **Reprendre les données du PC** : `export-data.cmd` sur le PC, puis
 `scp backups\pc-export.dump louis@optiplex:~/homelab-dashboard/backups/` et
@@ -112,7 +114,7 @@ Les réponses brutes sont gardées dans `garmin_raw` : `http://localhost/api/spo
 ### API d'import de leads
 
 ```bash
-curl -X POST http://optiplex/api/leads/ingest \
+curl -X POST https://<machine>.<tailnet>.ts.net/api/leads/ingest \
   -H "X-API-Key: $LEADS_API_KEY" -H "Content-Type: application/json" \
   -d '[{"company":"Agence X","email":"contact@x.fr","city":"Boulogne"}]'
 # -> {"created": 1, "skipped": 0, "ids": [12]}

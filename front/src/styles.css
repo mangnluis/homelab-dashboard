@@ -169,6 +169,13 @@ h1, h2, h3 { font-stretch: 112%; letter-spacing: -0.015em; }
 /* ---------- grille et panneaux */
 .grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; }
 .span-2 { grid-column: 1 / -1; }
+.sync-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.sync-bar p { margin: 0; }
+.sync-bar button.ghost { margin-left: -10px; }
+.sync-hint { flex-basis: 100%; }
+.ink-good { color: var(--good); } .ink-warning { color: var(--warning); } .ink-critical { color: var(--critical); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 
 .card {
   background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-l);

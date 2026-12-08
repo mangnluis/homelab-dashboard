@@ -1,9 +1,24 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 ORM = ConfigDict(from_attributes=True)
+
+
+class PatchModel(BaseModel):
+    """Corps d'un PATCH : un champ absent n'est pas modifié. `null` n'est accepté
+    que pour les colonnes nullables ; sur les autres (NOT_NULL), il donne une 422
+    au lieu d'une erreur 500 renvoyée par Postgres."""
+
+    NOT_NULL: ClassVar[frozenset[str]] = frozenset()
+
+    @model_validator(mode="after")
+    def _reject_null(self):
+        bad = sorted(f for f in self.NOT_NULL & self.model_fields_set if getattr(self, f) is None)
+        if bad:
+            raise ValueError(f"null interdit pour : {', '.join(bad)}")
+        return self
 
 
 # ================================================================ Tâches
@@ -13,7 +28,9 @@ class TaskIn(BaseModel):
     due_date: date | None = None
 
 
-class TaskUpdate(BaseModel):
+class TaskUpdate(PatchModel):
+    NOT_NULL = frozenset({"title", "done"})
+
     title: str | None = Field(default=None, min_length=1, max_length=200)
     notes: str | None = None
     done: bool | None = None
@@ -37,6 +54,7 @@ class GarminDailyOut(BaseModel):
     resting_hr: int | None
     sleep_hours: float | None
     body_battery_max: int | None
+    body_battery_current: int | None = None
     stress_avg: int | None
 
 
@@ -67,6 +85,20 @@ class Readiness(BaseModel):
     reasons: list[str]
 
 
+class SyncRequestOut(BaseModel):
+    id: int
+    state: Literal["pending", "running", "done", "error", "expired"]
+    requested_at: datetime
+    finished_at: datetime | None
+    message: str | None
+
+
+class SyncStatus(BaseModel):
+    request: SyncRequestOut | None
+    last_sync_at: datetime | None = Field(description="Dernière synchro serveur ↔ Garmin ayant reçu des données")
+    device_sync_at: datetime | None = Field(description="Dernier envoi de la montre vers Garmin Connect")
+
+
 class SportSummary(BaseModel):
     goal: int
     gym_this_week: int
@@ -89,7 +121,9 @@ class ProjectIn(BaseModel):
     next_step: str | None = None
 
 
-class ProjectUpdate(BaseModel):
+class ProjectUpdate(PatchModel):
+    NOT_NULL = frozenset({"name", "status"})
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     repo: str | None = Field(default=None, pattern=REPO_PATTERN)
     status: ProjectStatus | None = None
@@ -138,7 +172,9 @@ class LeadIngest(LeadFields):
     source: str = Field(default="api", max_length=30)
 
 
-class LeadUpdate(BaseModel):
+class LeadUpdate(PatchModel):
+    NOT_NULL = frozenset({"company", "status"})
+
     company: str | None = Field(default=None, min_length=1, max_length=200)
     segment: str | None = Field(default=None, max_length=60)
     contact_name: str | None = Field(default=None, max_length=150)
@@ -236,7 +272,9 @@ class AccountIn(BaseModel):
     active: bool = True
 
 
-class AccountUpdate(BaseModel):
+class AccountUpdate(PatchModel):
+    NOT_NULL = frozenset({"name", "kind", "annual_rate", "active"})
+
     name: str | None = Field(default=None, min_length=1, max_length=100)
     kind: AccountKind | None = None
     annual_rate: float | None = Field(default=None, ge=-20, le=50)

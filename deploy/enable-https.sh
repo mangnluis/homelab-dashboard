@@ -12,8 +12,12 @@ if [[ $EUID -ne 0 ]]; then
   exit 1
 fi
 
-PORT="${WEB_PORT:-80}"
-tailscale serve --bg "$PORT"
+# sudo ne transmet pas l'environnement : on lit WEB_PORT dans .env
+ENV_FILE="$(dirname "${BASH_SOURCE[0]}")/../.env"
+PORT="${WEB_PORT:-$(grep -E '^WEB_PORT=' "$ENV_FILE" 2>/dev/null | cut -d= -f2 | tr -d '[:space:]')}"
+PORT="${PORT:-80}"
+# Le conteneur web n'écoute que sur 127.0.0.1 : Tailscale Serve le relaie en HTTPS
+tailscale serve --bg "http://127.0.0.1:${PORT}"
 
 NAME="$(tailscale status --json | grep -m1 '"DNSName"' | cut -d'"' -f4 | sed 's/\.$//')"
 echo

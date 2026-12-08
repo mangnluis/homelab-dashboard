@@ -14,7 +14,7 @@ export default function GarminToday({ day }) {
       <div className="tile"><span>Pas</span><strong>{fmtNum(day.steps)}</strong></div>
       <div className="tile"><span>Sommeil</span><strong>{fmtNum(day.sleep_hours, " h")}</strong></div>
       <div className="tile"><span>FC repos</span><strong>{fmtNum(day.resting_hr)}</strong></div>
-      <div className="tile"><span>Body Battery</span><strong>{fmtNum(day.body_battery_max)}</strong></div>
+      <div className="tile"><span>Body Battery</span><strong>{fmtNum(day.body_battery_current ?? day.body_battery_max)}</strong></div>
     </div>
   );
 }

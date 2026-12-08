@@ -1,4 +1,4 @@
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -6,8 +6,8 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..models import GarminActivity, GarminDaily, GarminRaw
-from ..schemas import ActivityOut, SportSummary
+from ..models import GARMIN_SYNC_KIND, GarminActivity, GarminDaily, GarminRaw, SyncRequest
+from ..schemas import ActivityOut, SportSummary, SyncStatus
 from ..services import health, sport
 
 router = APIRouter(prefix="/sport", tags=["sport"])
@@ -76,7 +76,72 @@ def health_summary(db: Session = Depends(get_db)):
     for kind in SNAPSHOT_KINDS:
         raw = db.scalar(select(GarminRaw).where(GarminRaw.kind == kind).order_by(GarminRaw.day.desc()).limit(1))
         snapshots[kind] = raw.payload if raw else None
-    return health.build(rows, activities, snapshots, config.SLEEP_GOAL_H)
+    out = health.build(rows, activities, snapshots, config.SLEEP_GOAL_H)
+    out["last_sync_at"] = _last_sync_at(db)
+    out["device_sync_at"] = _device_sync_at(db)
+    return out
+
+
+# ------------------------------------------------------------------ synchro
+def _last_sync_at(db: Session) -> datetime | None:
+    """Dernière synchro serveur ↔ Garmin ayant reçu des données (écrite par le worker)."""
+    return db.scalar(select(func.max(GarminRaw.fetched_at)).where(GarminRaw.kind == GARMIN_SYNC_KIND))
+
+
+def _device_sync_at(db: Session) -> datetime | None:
+    """Dernier envoi de la montre vers Garmin Connect : tant qu'il n'a pas lieu,
+    les pas récents n'existent pas côté Garmin, quelle que soit notre synchro."""
+    raw = db.scalar(select(GarminRaw).where(GarminRaw.kind == "stats").order_by(GarminRaw.day.desc()).limit(1))
+    value = raw.payload.get("lastSyncTimestampGMT") if raw and isinstance(raw.payload, dict) else None
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=timezone.utc) if value else None
+    except ValueError:
+        return None
+
+
+def _request_out(req: SyncRequest | None) -> dict | None:
+    if req is None:
+        return None
+    if req.finished_at is not None:
+        state = "done" if req.ok else ("expired" if req.message == "Demande expirée" else "error")
+    elif req.started_at is not None:
+        state = "running"
+    elif datetime.now(timezone.utc) - req.requested_at > config.SYNC_REQUEST_TTL:
+        state = "expired"  # le worker ne l'a jamais prise en charge
+    else:
+        state = "pending"
+    return {"id": req.id, "state": state, "requested_at": req.requested_at,
+            "finished_at": req.finished_at, "message": req.message}
+
+
+def _sync_status(db: Session, req: SyncRequest | None) -> dict:
+    return {"request": _request_out(req), "last_sync_at": _last_sync_at(db),
+            "device_sync_at": _device_sync_at(db)}
+
+
+@router.get("/sync", response_model=SyncStatus)
+def sync_status(db: Session = Depends(get_db)):
+    """État de la dernière demande de synchro (le front l'interroge pendant la synchro)."""
+    req = db.scalar(select(SyncRequest).order_by(SyncRequest.id.desc()).limit(1))
+    return _sync_status(db, req)
+
+
+@router.post("/sync", response_model=SyncStatus, status_code=202)
+def request_sync(db: Session = Depends(get_db)):
+    """Demande une synchro Garmin immédiate, exécutée par le worker sous ~10 s.
+    Si une demande est déjà en attente ou en cours, on la renvoie au lieu d'en créer une."""
+    since = datetime.now(timezone.utc) - config.SYNC_REQUEST_TTL
+    req = db.scalar(
+        select(SyncRequest)
+        .where(SyncRequest.finished_at.is_(None), SyncRequest.requested_at >= since)
+        .order_by(SyncRequest.id.desc()).limit(1)
+    )
+    if req is None:
+        req = SyncRequest()
+        db.add(req)
+        db.commit()
+        db.refresh(req)
+    return _sync_status(db, req)
 
 
 @router.get("/raw/{kind}")

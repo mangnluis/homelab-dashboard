@@ -128,7 +128,8 @@ def recovery_section(rows) -> dict:
         "hrv_weekly_avg": _last(rows, "hrv_weekly_avg")[0],
         "rhr": [{"day": r.day, "value": r.resting_hr} for r in last30 if r.resting_hr],
         "rhr_avg_30": _avg(rhr_values),
-        "body_battery": [{"day": r.day, "high": r.body_battery_max, "low": r.bb_lowest,
+        "body_battery": [{"day": r.day, "current": r.body_battery_current,
+                          "high": r.body_battery_max, "low": r.bb_lowest,
                           "charged": r.bb_charged, "drained": r.bb_drained}
                          for r in rows[-14:] if r.body_battery_max is not None],
         "spo2_avg_7": _avg(r.spo2_avg for r in rows[-7:]),
