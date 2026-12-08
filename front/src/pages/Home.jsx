@@ -6,6 +6,8 @@ import Tasks from "../components/Tasks.jsx";
 import Projects from "../components/Projects.jsx";
 import Contours from "../components/Contours.jsx";
 import Ring from "../components/Ring.jsx";
+import DayTheme from "../components/DayTheme.jsx";
+import { HourStrip, WeatherCard, WeatherIcon } from "../components/Weather.jsx";
 import { fmtEur, fmtHours, todayIso } from "../format";
 
 const GYM_TONE = { green: "good", orange: "warning", red: "critical", unknown: "neutral" };
@@ -21,7 +23,7 @@ function greeting(date = new Date()) {
 const plural = (n, word) => `${word}${n > 1 ? "s" : ""}`;
 
 /** Le briefing : une lecture rapide de la journée, écrite en phrases. */
-function Briefing() {
+function Briefing({ weather }) {
   const opts = { refreshMinutes: 5 };
   const sport = useApi(() => api.sportSummary(), [], opts).data;
   const health = useApi(() => api.sportHealth(), [], opts).data;
@@ -35,6 +37,20 @@ function Briefing() {
   const gymTone = sport ? GYM_TONE[sport.readiness.level] : "neutral";
 
   const lines = [];
+  if (weather) {
+    // « 12°, couvert, pluie probable vers 18 h. » : la température en chiffre large
+    const [temp, ...rest] = weather.summary.split(", ");
+    lines.push(temp.endsWith("°")
+      ? <><WeatherIcon icon={weather.current.icon} isDay={weather.current.is_day} size={22} /> <span className="brief-num">{temp}</span>, {rest.join(", ")}</>
+      : <>{weather.summary}</>);
+  }
+  // Séance de salle « prévue » ce soir : objectif de la semaine pas atteint, pas
+  // encore de séance aujourd'hui, et la forme ne demande pas de repos
+  const gymPlanned = sport && !sport.gym_today && sport.gym_this_week < sport.goal && sport.readiness.level !== "red";
+  if (weather?.evening_rain && gymPlanned) {
+    const r = weather.evening_rain;
+    lines.push(<>Pluie probable vers <span className="brief-num ink-warning">{r.hour} h</span> ({r.precip_prob} %) : prévois de quoi te couvrir pour la salle.</>);
+  }
   if (readiness?.available) {
     lines.push(<>Forme <span className={`brief-num ink-${readiness.tone}`}>{readiness.score}</span> sur 100, {readiness.level.toLowerCase()}.</>);
   }
@@ -64,7 +80,7 @@ function Briefing() {
     <section className="brief" aria-label="Briefing du jour">
       <Contours />
       <div className="brief-text">
-        <p className="brief-hello">{greeting()} {OWNER_NAME}, {date}.</p>
+        <p className="brief-hello">{greeting()} {OWNER_NAME}, {date}. <DayTheme /></p>
         {lines.length ? (
           <ul className="brief-lines">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
         ) : (
@@ -120,17 +136,23 @@ function FinanceGlance() {
       </div>
       <div className="tiles">
         <div className="tile"><span>Patrimoine</span><strong>{fmtEur(data.latest_total)}</strong></div>
-        <div className="tile"><span>Épargne par mois</span><strong>{fmtEur(data.monthly_saving)}</strong></div>
+        <div className="tile">
+          <span>Épargne par mois</span><strong>{fmtEur(data.monthly_saving)}</strong>
+          <span className="small">{{ planned: "prévue", measured: "mesurée", none: "à mesurer" }[data.saving_source]}</span>
+        </div>
       </div>
     </a>
   );
 }
 
 export default function Home() {
+  const weather = useApi(() => api.weather(), [], { refreshMinutes: 15 });
   return (
     <>
-      <Briefing />
+      <Briefing weather={weather.data} />
+      <HourStrip weather={weather.data} />
       <div className="grid">
+        <WeatherCard weather={weather.data} error={weather.error} />
         <Tasks />
         <BusinessGlance />
         <Projects />

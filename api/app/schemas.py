@@ -1,9 +1,25 @@
 from datetime import date, datetime
-from typing import ClassVar, Literal
+from typing import Annotated, ClassVar, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, field_validator, model_validator
+
+from .services.money import parse_amount
 
 ORM = ConfigDict(from_attributes=True)
+
+
+def _amount(value):
+    """« 1 200,50 € » -> 1200.5 ; une saisie illisible donne une 422 lisible."""
+    try:
+        return parse_amount(value)
+    except ValueError as exc:
+        raise ValueError(str(exc)) from None
+
+
+# Montant en euros, saisi à la française ou en nombre JSON
+Amount = Annotated[float, BeforeValidator(_amount)]
+# Idem, une saisie vide donne null
+OptionalAmount = Annotated[float | None, BeforeValidator(_amount)]
 
 
 class PatchModel(BaseModel):
@@ -104,6 +120,7 @@ class SportSummary(BaseModel):
     gym_this_week: int
     streak_weeks: int
     readiness: Readiness
+    gym_today: bool = False
     today: GarminDailyOut | None
     weeks: list[WeekStat]
     recent: list[ActivityOut]
@@ -289,7 +306,7 @@ class AccountOut(AccountIn):
 
 class SnapshotItem(BaseModel):
     account_id: int
-    balance: float
+    balance: Amount
 
 
 class SnapshotBatch(BaseModel):
@@ -312,7 +329,7 @@ class SnapshotOut(BaseModel):
 
 class GoalIn(BaseModel):
     name: str = Field(min_length=1, max_length=100)
-    target_amount: float = Field(gt=0)
+    target_amount: Amount = Field(gt=0)
     target_date: date | None = None
 
 
@@ -341,10 +358,27 @@ class AccountBalance(BaseModel):
     balance: float
 
 
+class FinanceSettingsIn(BaseModel):
+    # null = pas d'épargne prévue (la projection utilise alors l'épargne mesurée)
+    planned_monthly_saving: OptionalAmount = Field(default=None, ge=-100_000, le=100_000)
+
+
+class FinanceSettingsOut(FinanceSettingsIn):
+    pass
+
+
+SavingSource = Literal["measured", "planned", "simulated", "none"]
+
+
 class FinanceSummary(BaseModel):
     latest_total: float
     latest_month: date | None
     monthly_saving: float
+    saving_source: SavingSource
+    measured_saving: float | None
+    planned_monthly_saving: float | None
+    history_months: int
+    min_history_months: int
     weighted_rate: float
     horizon: date
     months: list[MonthPoint]

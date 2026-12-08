@@ -231,3 +231,146 @@ export function ProgressBar({ value, tone = "accent" }) {
     </div>
   );
 }
+
+// ------------------------------------------------------------------ calendrier annuel
+const DOW = ["L", "M", "M", "J", "V", "S", "D"];
+const dateOf = (iso) => new Date(`${iso}T00:00:00`);
+const fmtLongDay = (iso) => dateOf(iso).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });
+
+/**
+ * Calendrier façon GitHub : colonnes = semaines (lundi en haut), une case par jour,
+ * couleur = palier 0-4 de la rampe séquentielle (--seq0..4), case vide distincte
+ * (level null) pour les jours sans donnée. S'ouvre défilé sur la semaine en cours.
+ * Survol ou tap : date + valeur dans la légende sous la grille.
+ */
+export function YearCalendar({ days, legend, describe, label }) {
+  const scroller = useRef(null);
+  const [active, setActive] = useState(null);
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (el) el.scrollLeft = el.scrollWidth;
+  }, [days]);
+
+  if (!days.length) return null;
+  // Décalage : la 1re colonne commence le lundi de la semaine du premier jour
+  const offset = (dateOf(days[0].day).getDay() + 6) % 7;
+  const weeks = Math.ceil((offset + days.length) / 7);
+  const months = [];
+  days.forEach((d, i) => {
+    const dt = dateOf(d.day);
+    if (dt.getDate() === 1 || i === 0) {
+      const col = Math.floor((offset + i) / 7);
+      // Pas d'étiquette tronquée sur une colonne partielle en tout début de grille
+      if (!(i === 0 && dt.getDate() > 20)) {
+        months.push({ col, text: dt.toLocaleDateString("fr-FR", { month: "short" }).replace(".", "") });
+      }
+    }
+  });
+  const shown = days[active ?? days.length - 1];
+  const pick = (e) => {
+    const i = e.target?.dataset?.i;
+    if (i !== undefined) setActive(Number(i));
+  };
+
+  return (
+    <figure className="chart">
+      <div className="cal-scroll" ref={scroller}>
+        <div className="cal" style={{ "--weeks": weeks }}>
+          <div className="cal-months" aria-hidden="true">
+            {months.map((m) => <span key={`${m.col}-${m.text}`} style={{ gridColumn: m.col + 1 }}>{m.text}</span>)}
+          </div>
+          <div className="cal-dow" aria-hidden="true">
+            {DOW.map((d, i) => <span key={i}>{i % 2 === 0 ? d : ""}</span>)}
+          </div>
+          <div className="cal-grid" role="img" aria-label={label}
+            onPointerOver={pick} onClick={pick} onMouseLeave={() => setActive(null)}>
+            {offset > 0 && <span className="cal-pad" style={{ gridRow: `1 / span ${offset}` }} />}
+            {days.map((d, i) => (
+              <span key={d.day} data-i={i}
+                className={`cal-cell ${d.level == null ? "lv-none" : `lv-${d.level}`}${i === days.length - 1 ? " is-today" : ""}${active === i ? " is-active" : ""}`} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <figcaption className="chart-caption" aria-live="polite">
+        <span className="muted">{fmtLongDay(shown.day)}</span> <strong>{describe(shown)}</strong>
+      </figcaption>
+      <ul className="legend cal-legend">
+        {legend.map((l) => (
+          <li key={l.level}>
+            <span className={`swatch cal-swatch lv-${l.level}`} />{l.label}{l.range ? <span className="muted"> ({l.range})</span> : null}
+          </li>
+        ))}
+        {legend.length > 2 && <li><span className="swatch cal-swatch lv-none" />Pas de donnée</li>}
+      </ul>
+    </figure>
+  );
+}
+
+// ------------------------------------------------------------------ horloge du sommeil
+const clockLabel = (minFrom20) => `${(20 + Math.round(minFrom20 / 60)) % 24} h`;
+
+/**
+ * Une barre horizontale par nuit (la plus récente en haut), du coucher au lever,
+ * sur un axe 20 h -> 12 h. Couleur = palier du score (--seq0..4), barre creuse
+ * sans score. Bande = plage cible, trait vertical = coucher médian.
+ */
+export function SleepClock({ rows, span, target, median, medianLabel, describe, label }) {
+  const [ref, W] = useWidth();
+  const [hover, setHover] = useState(null);
+  const ROW = 11, BAR = 7, PAD = { l: 46, r: 10, t: 20, b: 22 };
+  const H = PAD.t + rows.length * ROW + PAD.b;
+  const x = (m) => PAD.l + (m / span) * (W - PAD.l - PAD.r);
+  const ticks = [0, 120, 240, 360, 480, 600, 720, 840, 960].filter((m) => W > 420 || m % 240 === 0);
+  const lastIdx = rows.findIndex((r) => r.night);
+  const shown = rows[hover ?? (lastIdx === -1 ? 0 : lastIdx)];
+
+  const onMove = (el, clientY) => {
+    const rect = el.getBoundingClientRect();
+    const rel = ((clientY - rect.top) / rect.height) * H;
+    const i = Math.floor((rel - PAD.t) / ROW);
+    setHover(Math.min(rows.length - 1, Math.max(0, i)));
+  };
+
+  return (
+    <figure className="chart" ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="line-chart sleep-clock" role="img" aria-label={label}
+        onMouseMove={(e) => onMove(e.currentTarget, e.clientY)} onMouseLeave={() => setHover(null)}
+        onClick={(e) => onMove(e.currentTarget, e.clientY)}>
+        {target.bed_min != null && target.wake_min != null && target.wake_min > target.bed_min && (
+          <rect x={x(target.bed_min)} y={PAD.t - 4} width={x(target.wake_min) - x(target.bed_min)}
+            height={rows.length * ROW + 4} className="target-band" rx="4" />
+        )}
+        {ticks.map((m) => (
+          <g key={m}>
+            <line x1={x(m)} x2={x(m)} y1={PAD.t - 4} y2={H - PAD.b} className="grid" />
+            <text x={x(m)} y={H - 6} textAnchor={m === 0 ? "start" : m === span ? "end" : "middle"} className="axis-label">{clockLabel(m)}</text>
+          </g>
+        ))}
+        {rows.map((r, i) => {
+          const y = PAD.t + i * ROW + (ROW - BAR) / 2;
+          return (
+            <g key={r.day} className={hover === i ? "is-hover" : ""}>
+              {(i % 7 === 0 || hover === i) && (
+                <text x={PAD.l - 6} y={y + BAR - 0.5} textAnchor="end" className="axis-label small-label">{r.short}</text>
+              )}
+              {hover === i && <rect x={PAD.l} y={PAD.t + i * ROW} width={W - PAD.l - PAD.r} height={ROW} className="row-hover" />}
+              {r.night && (
+                <rect x={x(r.night.start_min)} y={y} width={Math.max(2, x(r.night.end_min) - x(r.night.start_min))} height={BAR} rx="3"
+                  className={`sleep-bar ${r.night.level == null ? "lv-none" : `lv-${r.night.level}`}`} />
+              )}
+            </g>
+          );
+        })}
+        {median != null && (
+          <g>
+            <line x1={x(median)} x2={x(median)} y1={PAD.t - 6} y2={H - PAD.b} className="median" />
+            <text x={x(median)} y={PAD.t - 9} textAnchor={x(median) > W - 90 ? "end" : "middle"} className="ref-label">médiane {medianLabel}</text>
+          </g>
+        )}
+      </svg>
+      <figcaption className="chart-caption" aria-live="polite">{shown ? describe(shown) : null}</figcaption>
+    </figure>
+  );
+}

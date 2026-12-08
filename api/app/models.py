@@ -265,3 +265,14 @@ class FinanceGoal(Base):
     name: Mapped[str] = mapped_column(String(100))
     target_amount: Mapped[float] = mapped_column(Float)
     target_date: Mapped[date | None] = mapped_column(Date, default=None)
+
+
+class FinanceSettings(Base):
+    """Réglages finances (une seule ligne, id = 1)."""
+
+    __tablename__ = "finance_settings"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Épargne mensuelle prévue : utilisée pour la projection tant que l'historique
+    # compte moins de MIN_HISTORY_MONTHS mois (l'écart entre mois n'est pas fiable)
+    planned_monthly_saving: Mapped[float | None] = mapped_column(Float, default=None)

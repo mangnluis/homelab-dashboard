@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace, fmtSyncTime } from "../format";
-import { BarChart, LineChart, ProgressBar, SegmentBar, StackedBars } from "../components/charts.jsx";
+import { fmtClock, fmtDateTime, fmtDay, fmtDuration, fmtHours, fmtNum, fmtPace, fmtSyncTime } from "../format";
+import { BarChart, LineChart, ProgressBar, SegmentBar, SleepClock, StackedBars, YearCalendar } from "../components/charts.jsx";
 import GarminToday from "../components/Garmin.jsx";
 import Ring from "../components/Ring.jsx";
 import { SkeletonGrid } from "../components/Skeleton.jsx";
 import {
-  Activity, BedDouble, Dumbbell, Footprints, Gauge, HeartPulse, Lightbulb, ListChecks, Mountain, RefreshCw, Timer,
+  Activity, BedDouble, CalendarDays, Clock, Dumbbell, Footprints, Gauge, HeartPulse, Lightbulb, ListChecks, Mountain,
+  RefreshCw, Timer,
 } from "lucide-react";
 
 // Rampes ordinales (une teinte, clair = plus intense sur fond sombre) — validées
@@ -74,7 +75,6 @@ export function GymProgress({ done, goal }) {
 const signed = (v, unit = "") => (v > 0 ? `+${fmtNum(v)}${unit}` : `${fmtNum(v)}${unit}`);
 
 // ------------------------------------------------------------------ sections
-const fmtClock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
 
 /** "Calculé au réveil, 07:15" ou "Mis à jour à 18:40, au réveil : 100" */
 function ReadinessTime({ readiness: r }) {
@@ -171,6 +171,102 @@ function SleepCard({ sleep }) {
           <li>Score après une séance le soir : <strong>{eff.after_evening}</strong> vs <strong>{eff.other}</strong> les autres nuits</li>
         )}
       </ul>
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ calendrier annuel
+const CAL_VIEWS = [
+  { id: "readiness", label: "Forme" },
+  { id: "gym", label: "Salle" },
+];
+
+function YearCard({ refreshKey }) {
+  const [metric, setMetric] = useState("readiness");
+  const { data, error } = useApi(() => api.sportCalendar(metric), [metric, refreshKey]);
+  const levelLabel = (lv) => data?.legend.find((l) => l.level === lv)?.label;
+  const describe = (d) => {
+    if (metric === "gym") return d.value ? `${d.value} activité${d.value > 1 ? "s" : ""} de salle` : "pas de salle";
+    return d.value == null ? "pas de score" : `forme ${d.value}, ${levelLabel(d.level)?.toLowerCase()}`;
+  };
+  const first = metric === "readiness" ? data?.days.find((d) => d.value != null) : null;
+  const hint = metric === "readiness" && data && data.data_days < 300
+    ? `${first ? `Scores connus depuis le ${fmtDay(first.day)}. ` : ""}Le worker remonte l'historique Garmin jusqu'à 12 mois, environ 3 mois par heure (les jours sans montre restent vides).`
+    : null;
+
+  return (
+    <section className="card span-2">
+      <div className="card-head">
+        <Title icon={CalendarDays}>Mon année</Title>
+        <div className="segmented" role="group" aria-label="Vue du calendrier">
+          {CAL_VIEWS.map((v) => (
+            <button key={v.id} type="button" className={metric === v.id ? "on" : ""} aria-pressed={metric === v.id}
+              onClick={() => setMetric(v.id)}>{v.label}</button>
+          ))}
+        </div>
+      </div>
+      {error && <p className="error">{error}</p>}
+      {data && data.metric === metric ? (
+        <>
+          <div className="tiles three">
+            <Tile label="Série en cours" value={`${data.current_streak} j`} sub={data.streak_label} />
+            <Tile label="Meilleure série" value={`${data.best_streak} j`}
+              sub={data.best_streak_end ? `jusqu'au ${fmtDay(data.best_streak_end)}` : "sur 12 mois"} />
+            <Tile label={metric === "gym" ? "Jours de salle" : "Jours en forme"} value={data.hit_days}
+              sub={metric === "gym" ? "sur 12 mois" : `sur ${data.data_days} jours mesurés`} />
+          </div>
+          <div className={`metric-${metric}`}>
+            <YearCalendar days={data.days} legend={data.legend} describe={describe}
+              label={metric === "gym" ? "Jours de salle sur 12 mois" : "Training Readiness quotidienne sur 12 mois"} />
+          </div>
+          {hint && <p className="muted small">{hint}</p>}
+        </>
+      ) : !error && <div className="sk sk-block" />}
+    </section>
+  );
+}
+
+// ------------------------------------------------------------------ horloge du sommeil
+function SleepClockCard({ refreshKey }) {
+  const { data, error } = useApi(() => api.sleepClock(), [refreshKey]);
+  if (error) return <section className="card"><p className="error">{error}</p></section>;
+  if (!data) return null;
+  const byDay = Object.fromEntries(data.nights.map((n) => [n.day, n]));
+  const rows = [];
+  for (let i = 0; i < 30; i++) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    rows.push({ day: iso, short: fmtDay(iso), night: byDay[iso] });
+  }
+  const describe = (r) => r.night
+    ? <><span className="muted">Nuit du {fmtDay(r.day)}</span> <strong>{fmtClock(r.night.start)} → {fmtClock(r.night.end)}</strong>
+        <span className="muted">, {fmtHours(r.night.hours)}{r.night.score != null ? `, score ${r.night.score}` : ", pas de score"}</span></>
+    : <span className="muted">Nuit du {fmtDay(r.day)} : pas de mesure</span>;
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <Title icon={Clock}>Horloge du sommeil</Title>
+        <span className="muted small">30 nuits</span>
+      </div>
+      {data.nights.length === 0 ? (
+        <p className="muted small">Pas encore de nuit avec heure de coucher et de lever (porte la montre la nuit).</p>
+      ) : (
+        <>
+          <ul className="legend">
+            {data.levels.map((l) => (
+              <li key={l.level}><span className={`swatch cal-swatch lv-${l.level}`} />{l.label}</li>
+            ))}
+            <li><span className="swatch target-swatch" />Cible {data.target.bed}–{data.target.wake}</li>
+            <li><span className="median-swatch" />Coucher médian</li>
+          </ul>
+          <SleepClock rows={rows} span={data.axis_span_min} target={data.target} median={data.median_bed_min}
+            medianLabel={data.median_bed} describe={describe}
+            label={`Heures de coucher et de lever sur 30 nuits, coucher médian ${data.median_bed || "inconnu"}`} />
+          <p className="muted small">Couleur = score de sommeil, barre creuse = nuit sans score.</p>
+        </>
+      )}
     </section>
   );
 }
@@ -444,6 +540,7 @@ function SyncBar({ lastSyncAt, deviceSyncAt, onSynced }) {
 export default function Sport() {
   const summary = useApi(() => api.sportSummary(), [], { refreshMinutes: 5 });
   const health = useApi(() => api.sportHealth(), [], { refreshMinutes: 5 });
+  const [refreshKey, setRefreshKey] = useState(0); // recharge calendrier et horloge après une synchro
 
   const error = summary.error || health.error;
   if (error) return <p className="error">{error}</p>;
@@ -461,10 +558,12 @@ export default function Sport() {
   return (
     <div className="grid">
       <SyncBar lastSyncAt={h.last_sync_at} deviceSyncAt={h.device_sync_at}
-        onSynced={() => Promise.all([summary.reload(), health.reload()])} />
+        onSynced={() => { setRefreshKey((k) => k + 1); return Promise.all([summary.reload(), health.reload()]); }} />
       <FormCard readiness={h.readiness} gym={s.readiness} today={s.today} />
       <InsightsCard insights={h.insights} />
+      <YearCard refreshKey={refreshKey} />
       <SleepCard sleep={h.sleep} />
+      <SleepClockCard refreshKey={refreshKey} />
       <RecoveryCard recovery={h.recovery} />
       <LoadCard load={h.load} />
       <RunningCard running={h.running} />

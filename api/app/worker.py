@@ -30,6 +30,12 @@ DAILY_DAYS, DAILY_BACKFILL = 3, 30
 ACTIVITY_DAYS, ACTIVITY_BACKFILL = 14, 365
 VO2_BACKFILL, HRV_BACKFILL = 180, 90
 PAUSE_S = 0.3  # entre deux jours, pour ménager l'API Garmin
+# Training Readiness : rattrapage progressif jusqu'à 1 an (calendrier annuel), par
+# blocs de 28 jours via get_training_readiness_range, 3 blocs par cycle horaire
+# (≈ 84 jours/heure : l'année est complète en 5 cycles, sans rafale vers Garmin)
+READINESS_HISTORY_DAYS, READINESS_CHUNK_DAYS, READINESS_CHUNKS_PER_RUN = 365, 28, 3
+READINESS_BACKFILL_KIND = "readiness_history"
+READINESS_RECENT_DAYS = 7  # relus à chaque cycle : l'appel par jour en manque parfois
 
 TOKENSTORE = os.getenv("GARMIN_TOKENSTORE", "/data/garmin")
 
@@ -132,6 +138,69 @@ def _sync_ranges(client, db, today: date, backfill: bool):
             _upsert_daily(db, day, item)
 
 
+def _readiness_chunk(client, start: date, end: date) -> dict[date, list] | None:
+    """Entrées Training Readiness groupées par jour ; None si Garmin a échoué."""
+    if hasattr(client, "get_training_readiness_range"):
+        data = _safe("readiness (période)", client.get_training_readiness_range,
+                     start.isoformat(), end.isoformat())
+        if data is None:
+            return None
+        by_day: dict[date, list] = {}
+        for entry in data if isinstance(data, list) else [data]:
+            if isinstance(entry, dict) and entry.get("calendarDate"):
+                by_day.setdefault(date.fromisoformat(entry["calendarDate"][:10]), []).append(entry)
+        return by_day
+    # Ancienne version de garminconnect : un appel par jour
+    by_day = {}
+    d = start
+    while d <= end:
+        by_day[d] = _safe("readiness", client.get_training_readiness, d.isoformat()) or []
+        d += timedelta(days=1)
+        time.sleep(PAUSE_S)
+    return by_day
+
+
+def _store_readiness(db, by_day: dict[date, list]):
+    for day, entries in by_day.items():
+        values = gp.parse_readiness(entries)
+        if values:
+            _upsert_daily(db, day, values)
+
+
+def _backfill_readiness(client, db, today: date):
+    """Training Readiness par période : les 7 derniers jours à chaque cycle, puis
+    l'historique jusqu'à 1 an, quelques blocs par cycle. L'avancement est gardé
+    dans garmin_raw (kind READINESS_BACKFILL_KIND)."""
+    recent = _readiness_chunk(client, today - timedelta(days=READINESS_RECENT_DAYS - 1), today)
+    if recent:
+        _store_readiness(db, recent)
+
+    state = db.scalar(select(GarminRaw).where(GarminRaw.kind == READINESS_BACKFILL_KIND)
+                      .order_by(GarminRaw.day.desc()).limit(1))
+    payload = state.payload if state and isinstance(state.payload, dict) else {}
+    limit = today - timedelta(days=READINESS_HISTORY_DAYS - 1)
+    oldest = date.fromisoformat(payload["oldest"]) if payload.get("oldest") else today + timedelta(days=1)
+    if oldest <= limit:
+        return
+    for _ in range(READINESS_CHUNKS_PER_RUN):
+        end = oldest - timedelta(days=1)
+        start = max(end - timedelta(days=READINESS_CHUNK_DAYS - 1), limit)
+        by_day = _readiness_chunk(client, start, end)
+        if by_day is None:
+            break  # Garmin indisponible : on reprendra au prochain cycle
+        _store_readiness(db, by_day)
+        oldest = start
+        log.info("Garmin : Training Readiness rattrapée jusqu'au %s (%s jours)", start, len(by_day))
+        if oldest <= limit:
+            break
+        time.sleep(PAUSE_S)
+    if state is not None and state.day != today:
+        db.delete(state)
+        db.flush()
+    _store_raw(db, today, READINESS_BACKFILL_KIND, {"oldest": oldest.isoformat(), "done": oldest <= limit})
+    db.commit()
+
+
 def _sync_snapshots(client, db, today: date):
     """Données ponctuelles, une fois par jour : prédictions, scores, records."""
     already = db.scalar(select(func.count()).select_from(GarminRaw).where(
@@ -173,6 +242,7 @@ def _run_garmin_sync() -> str:
             db.commit()
             time.sleep(PAUSE_S)
         _sync_ranges(client, db, today, backfill)
+        _backfill_readiness(client, db, today)
 
         has_acts = db.scalar(select(func.count()).select_from(GarminActivity))
         span = ACTIVITY_DAYS if has_acts and not backfill else ACTIVITY_BACKFILL

@@ -1,8 +1,8 @@
 import { Landmark, PenLine, Flag, PiggyBank } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtEur, fmtMonth, fmtNum, todayIso } from "../format";
+import { fmtEur, fmtMonth, fmtNum, parseAmount, todayIso } from "../format";
 import { LineChart, ProgressBar } from "../components/charts.jsx";
 
 const KINDS = {
@@ -16,11 +16,35 @@ const KINDS = {
 };
 
 // ------------------------------------------------------------------ saisie du mois
+const SOURCE_LABEL = {
+  planned: "prévue",
+  measured: "mesurée",
+  simulated: "simulée",
+  none: "pas encore mesurable",
+};
+
+/** Lit les montants du formulaire : { balances, errors } (erreurs lisibles, par compte). */
+export function readBalances(accounts, values) {
+  const balances = [], errors = [];
+  for (const a of accounts) {
+    const raw = values[a.id] ?? "";
+    const amount = parseAmount(raw);
+    if (amount === null) continue;
+    if (Number.isNaN(amount)) errors.push(`${a.name} : « ${raw} » n'est pas un montant`);
+    else balances.push({ account_id: a.id, balance: amount });
+  }
+  return { balances, errors };
+}
+
 function MonthEntry({ accounts, snapshots, onSaved }) {
   const [month, setMonth] = useState(todayIso().slice(0, 7));
   const [values, setValues] = useState({});
   const [error, setError] = useState(null);
-  const [saved, setSaved] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [busy, setBusy] = useState(false);
+  // Clé stable : le parent recrée le tableau des comptes à chaque rendu, ce qui
+  // relançait le pré-remplissage et effaçait la saisie et le « Enregistré ».
+  const accountKey = accounts.map((a) => a.id).join(",");
 
   // Pré-remplit avec le solde du mois choisi, sinon le dernier connu
   useEffect(() => {
@@ -29,30 +53,40 @@ function MonthEntry({ accounts, snapshots, onSaved }) {
     for (const a of accounts) {
       const mine = snapshots.filter((s) => s.account_id === a.id && s.month <= target);
       const last = mine[mine.length - 1];
-      next[a.id] = last ? String(last.balance) : "";
+      next[a.id] = last ? String(last.balance).replace(".", ",") : "";
     }
     setValues(next);
-    setSaved(false);
-  }, [month, accounts, snapshots]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [month, accountKey, snapshots]);
+
+  useEffect(() => { setSaved(null); setError(null); }, [month]);
 
   const submit = async (e) => {
     e.preventDefault();
-    const balances = Object.entries(values)
-      .filter(([, v]) => v !== "" && !Number.isNaN(Number(v.replace(",", "."))))
-      .map(([id, v]) => ({ account_id: Number(id), balance: Number(v.replace(",", ".")) }));
-    if (!balances.length) return;
+    const { balances, errors } = readBalances(accounts, values);
+    if (errors.length) {
+      setError(`Montant non reconnu. ${errors.join(" ; ")}. Exemples acceptés : 1 200, 1 200,50 €.`);
+      return;
+    }
+    if (!balances.length) {
+      setError("Saisis au moins un solde avant d'enregistrer.");
+      return;
+    }
+    setBusy(true);
     try {
       setError(null);
       await api.saveMonth({ month: `${month}-01`, balances });
-      setSaved(true);
+      setSaved(`${balances.length} solde${balances.length > 1 ? "s" : ""} enregistré${balances.length > 1 ? "s" : ""} pour ${fmtMonth(`${month}-01`)}`);
       onSaved();
     } catch (err) {
       setError(err.message);
+    } finally {
+      setBusy(false);
     }
   };
 
   return (
-    <form onSubmit={submit} className="stack gap">
+    <form onSubmit={submit} className="stack gap" noValidate>
       <label className="field">
         <span className="muted small">Mois</span>
         <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
@@ -60,46 +94,106 @@ function MonthEntry({ accounts, snapshots, onSaved }) {
       {accounts.map((a) => (
         <label key={a.id} className="field">
           <span className="muted small">{a.name}</span>
-          <input inputMode="decimal" placeholder="Solde €" value={values[a.id] ?? ""}
-            onChange={(e) => { setValues({ ...values, [a.id]: e.target.value }); setSaved(false); }} />
+          <input inputMode="decimal" placeholder="Solde, ex. 1 200,50 €" value={values[a.id] ?? ""}
+            aria-invalid={Number.isNaN(parseAmount(values[a.id] ?? "")) || undefined}
+            onChange={(e) => { setValues({ ...values, [a.id]: e.target.value }); setSaved(null); setError(null); }} />
         </label>
       ))}
-      {error && <p className="error">{error}</p>}
-      <button type="submit">{saved ? "Enregistré ✓" : "Enregistrer le mois"}</button>
+      {error && <p className="error" role="alert">{error}</p>}
+      {saved && <p className="small ink-good" role="status">✓ {saved}</p>}
+      <button type="submit" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer le mois"}</button>
     </form>
   );
+}
+
+/** Épargne mensuelle prévue : sert à la projection tant que l'historique est court. */
+function PlannedSaving({ summary, onSaved }) {
+  const [value, setValue] = useState("");
+  const [msg, setMsg] = useState(null);
+  const current = summary.planned_monthly_saving;
+  useEffect(() => { setValue(current == null ? "" : String(current).replace(".", ",")); }, [current]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    const amount = parseAmount(value);
+    if (Number.isNaN(amount)) {
+      setMsg({ tone: "critical", text: `« ${value} » n'est pas un montant (ex. 400 ou 1 200,50 €).` });
+      return;
+    }
+    try {
+      await api.saveFinanceSettings({ planned_monthly_saving: amount });
+      setMsg({ tone: "good", text: amount === null ? "Épargne prévue retirée" : "Épargne prévue enregistrée" });
+      onSaved();
+    } catch (err) {
+      setMsg({ tone: "critical", text: err.message });
+    }
+  };
+
+  return (
+    <form className="planned" onSubmit={submit} noValidate>
+      <label className="field inline">
+        <span className="muted small">Épargne mensuelle prévue</span>
+        <input inputMode="decimal" placeholder="ex. 400" value={value}
+          aria-invalid={Number.isNaN(parseAmount(value)) || undefined}
+          onChange={(e) => { setValue(e.target.value); setMsg(null); }} />
+        <span className="muted small">€</span>
+        <button type="submit" className="secondary">Enregistrer</button>
+      </label>
+      <p className="muted small">
+        Utilisée pour la projection tant que tu as moins de {summary.min_history_months} mois saisis
+        ({summary.history_months} pour l'instant), ensuite l'épargne mesurée prend le relais.
+      </p>
+      {msg && <p className={`small ink-${msg.tone}`} role={msg.tone === "critical" ? "alert" : "status"}>{msg.text}</p>}
+    </form>
+  );
+}
+
+function savingSub(s) {
+  if (s.saving_source === "measured") return `mesurée sur ${Math.min(s.history_months - 1, 6)} mois`;
+  if (s.saving_source === "planned") {
+    return s.measured_saving != null ? `prévue (mesurée : ${fmtEur(s.measured_saving)})` : "prévue";
+  }
+  if (s.saving_source === "simulated") return "simulée";
+  return "saisis 2 mois ou une épargne prévue";
 }
 
 // ------------------------------------------------------------------ page
 export default function Finances() {
   const [simulated, setSimulated] = useState("");
+  const simulatedAmount = parseAmount(simulated);
+  const simulatedInvalid = Number.isNaN(simulatedAmount);
+  const simParam = simulatedInvalid || simulatedAmount === null ? undefined : simulatedAmount;
   const accounts = useApi(() => api.listAccounts());
   const snapshots = useApi(() => api.listSnapshots(240));
-  const summary = useApi(
-    () => api.financeSummary({ monthly_saving: simulated === "" ? undefined : simulated }),
-    [simulated]
-  );
+  const summary = useApi(() => api.financeSummary({ monthly_saving: simParam }), [simParam]);
   const [newAccount, setNewAccount] = useState({ name: "", kind: "livret", annual_rate: "" });
   const [newGoal, setNewGoal] = useState({ name: "", target_amount: "", target_date: "" });
 
   const refresh = () => { snapshots.reload(); summary.reload(); };
-  const active = (accounts.data || []).filter((a) => a.active);
+  const active = useMemo(() => (accounts.data || []).filter((a) => a.active), [accounts.data]);
+  const [formError, setFormError] = useState(null);
   const s = summary.data;
   const error = accounts.error || summary.error || snapshots.error;
 
   const addAccount = (e) => {
     e.preventDefault();
-    if (!newAccount.name.trim()) return;
+    if (!newAccount.name.trim()) return setFormError("Donne un nom au compte.");
+    const rate = parseAmount(String(newAccount.annual_rate).replace("%", ""));
+    if (Number.isNaN(rate)) return setFormError(`Taux « ${newAccount.annual_rate} » illisible (ex. 1,7).`);
+    setFormError(null);
     accounts.run(() => api.createAccount({
-      name: newAccount.name.trim(), kind: newAccount.kind,
-      annual_rate: Number(String(newAccount.annual_rate).replace(",", ".")) || 0,
+      name: newAccount.name.trim(), kind: newAccount.kind, annual_rate: rate ?? 0,
     })).then((ok) => ok && setNewAccount({ name: "", kind: "livret", annual_rate: "" }));
   };
 
   const addGoal = (e) => {
     e.preventDefault();
-    const amount = Number(newGoal.target_amount);
-    if (!newGoal.name.trim() || !amount) return;
+    const amount = parseAmount(newGoal.target_amount);
+    if (!newGoal.name.trim()) return setFormError("Donne un nom à l'objectif.");
+    if (!amount || Number.isNaN(amount) || amount <= 0) {
+      return setFormError(`Montant d'objectif « ${newGoal.target_amount} » illisible (ex. 5 000 €).`);
+    }
+    setFormError(null);
     summary.run(() => api.createGoal({
       name: newGoal.name.trim(), target_amount: amount, target_date: newGoal.target_date || null,
     })).then((ok) => ok && setNewGoal({ name: "", target_amount: "", target_date: "" }));
@@ -107,7 +201,7 @@ export default function Finances() {
 
   return (
     <div className="grid">
-      {error && <p className="error span-2">{error}</p>}
+      {(error || formError) && <p className="error span-2" role="alert">{formError || error}</p>}
 
       <section className="card span-2">
         <div className="card-head">
@@ -118,7 +212,11 @@ export default function Finances() {
           <>
             <div className="tiles three">
               <div className="tile"><span>Total</span><strong>{fmtEur(s.latest_total)}</strong></div>
-              <div className="tile"><span>Épargne / mois</span><strong>{fmtEur(s.monthly_saving)}</strong></div>
+              <div className="tile">
+                <span>Épargne / mois</span>
+                <strong>{fmtEur(s.monthly_saving)}</strong>
+                <span className={`small source-${s.saving_source}`}>{savingSub(s)}</span>
+              </div>
               <div className="tile"><span>Rendement moyen</span><strong>{fmtNum(s.weighted_rate, " %")}</strong></div>
             </div>
             <LineChart
@@ -131,12 +229,20 @@ export default function Finances() {
             <label className="field inline">
               <span className="muted small">Simuler une épargne mensuelle de</span>
               <input inputMode="decimal" placeholder={String(Math.round(s.monthly_saving))} value={simulated}
-                onChange={(e) => setSimulated(e.target.value.replace(",", "."))} />
+                aria-invalid={simulatedInvalid || undefined}
+                onChange={(e) => setSimulated(e.target.value)} />
               <span className="muted small">€</span>
+              {simulated && <button type="button" className="ghost small" onClick={() => setSimulated("")}>Effacer</button>}
             </label>
+            {simulatedInvalid && (
+              <p className="error" role="alert">« {simulated} » n'est pas un montant (ex. 500 ou 1 200,50 €).</p>
+            )}
             <p className="muted small">
-              Pointillés : projection jusqu'à {fmtMonth(s.horizon)} (épargne moyenne des 6 derniers mois + intérêts estimés).
+              Pointillés : projection jusqu'à {fmtMonth(s.horizon)} avec {fmtEur(s.monthly_saving)} par mois
+              ({SOURCE_LABEL[s.saving_source]}) + intérêts estimés.
             </p>
+            <div className="divider" />
+            <PlannedSaving summary={s} onSaved={summary.reload} />
           </>
         ) : (
           <p className="muted">Ajoute tes comptes puis saisis ton premier mois pour voir la courbe.</p>

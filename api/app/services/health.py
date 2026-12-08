@@ -9,6 +9,7 @@ from datetime import date, datetime, timedelta
 from statistics import mean, pstdev
 
 from . import garmin_parse as gp
+from .calendar import SLEEP_BOUNDS, level as score_level
 from .sport import week_start
 
 RUN_TYPES = {"running", "treadmill_running", "trail_running", "track_running", "indoor_running"}
@@ -326,4 +327,67 @@ def build(rows, activities, snapshots: dict, sleep_goal_h: float) -> dict:
         "running": running,
         "activity": activity,
         "last_sync": rows[-1].day if rows else None,
+    }
+
+
+# ------------------------------------------------------------------ horloge du sommeil
+CLOCK_START_H, CLOCK_SPAN_MIN = 20, 16 * 60  # axe 20 h -> 12 h le lendemain
+CLOCK_NIGHTS = 30
+
+
+def clock_minutes(dt: datetime) -> int:
+    """Minutes depuis 20 h (gère minuit) : 22:30 -> 150, 07:00 -> 660. Hors de
+    l'axe (12 h-20 h), renvoie une valeur > CLOCK_SPAN_MIN."""
+    m = dt.hour * 60 + dt.minute
+    return (m - CLOCK_START_H * 60) % (24 * 60)
+
+
+def hhmm_minutes(value: str) -> int | None:
+    """'23:00' -> minutes depuis 20 h ; None si mal formé."""
+    try:
+        h, m = (int(x) for x in value.strip().split(":"))
+        return clock_minutes(datetime(2000, 1, 1, h % 24, m % 60))
+    except (ValueError, AttributeError):
+        return None
+
+
+def sleep_clock(rows, today: date, target_bed: str, target_wake: str) -> dict:
+    """Une barre par nuit (coucher -> lever) sur les 30 dernières nuits."""
+    since = today - timedelta(days=CLOCK_NIGHTS - 1)
+    nights = []
+    for r in rows:
+        if r.day < since or not r.sleep_start or not r.sleep_end:
+            continue
+        start, end = clock_minutes(r.sleep_start), clock_minutes(r.sleep_end)
+        # Coucher avant 20 h (sieste, couché tôt) : collé au bord gauche de l'axe
+        if start > CLOCK_SPAN_MIN:
+            start = 0
+        end = min(end, CLOCK_SPAN_MIN)
+        if end <= start:
+            continue
+        nights.append({
+            "day": r.day, "start": r.sleep_start, "end": r.sleep_end,
+            "start_min": start, "end_min": end,
+            "hours": r.sleep_hours if r.sleep_hours else round((r.sleep_end - r.sleep_start).total_seconds() / 3600, 2),
+            "score": r.sleep_score, "level": score_level(r.sleep_score, SLEEP_BOUNDS),
+        })
+    beds = sorted(n["start_min"] for n in nights)
+    median = None
+    if beds:
+        mid = len(beds) // 2
+        median = beds[mid] if len(beds) % 2 else (beds[mid - 1] + beds[mid]) / 2
+    return {
+        "axis_start_h": CLOCK_START_H,
+        "axis_span_min": CLOCK_SPAN_MIN,
+        "nights": nights,
+        "median_bed_min": median,
+        "median_bed": _fmt_clock(median + (CLOCK_START_H - 18) * 60) if median is not None else None,
+        "target": {
+            "bed": target_bed, "wake": target_wake,
+            "bed_min": hhmm_minutes(target_bed), "wake_min": hhmm_minutes(target_wake),
+        },
+        "levels": [
+            {"level": i, "label": lbl}
+            for i, lbl in enumerate(["< 50", "50–64", "65–79", "80–89", "90+"])
+        ],
     }

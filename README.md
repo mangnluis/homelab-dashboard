@@ -93,10 +93,38 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 
 | Onglet | Contenu |
 |---|---|
-| **Accueil** | Aperçu sport, tâches, actions business dues, projets dev, patrimoine |
-| **Santé** | Training Readiness + facteurs, insights auto, sommeil (score, phases, régularité, dette, effet des séances du soir), VFC vs plage habituelle, FC repos, Body Battery, SpO2, charge (aiguë/chronique, ratio, zones cardio, training effect), course (VO2 max, prédictions, records, endurance/hill score, âge physique), activité (pas, minutes intensives OMS), salle, rando |
+| **Accueil** | Briefing (météo en une phrase, alerte pluie vers 20-21 h si une séance de salle est prévue), bande météo des 12 prochaines heures, carte météo 7 jours avec verdict rando du week-end, tâches, actions business dues, projets dev, patrimoine |
+| **Santé** | Training Readiness + facteurs, insights auto, calendrier annuel façon GitHub (vue Forme ou Salle, séries en cours et record), sommeil (score, phases, régularité, dette, effet des séances du soir), horloge du sommeil (coucher → lever sur 30 nuits, médiane, plage cible), VFC vs plage habituelle, FC repos, Body Battery, SpO2, charge (aiguë/chronique, ratio, zones cardio, training effect), course (VO2 max, prédictions, records, endurance/hill score, âge physique), activité (pas, minutes intensives OMS), salle, rando |
 | **Business** | Pipeline de leads (statuts, prochaine action, historique), recherche d'agences via l'API Recherche d'entreprises (data.gouv), API d'import `POST /api/leads/ingest` |
-| **Finances** | Saisie mensuelle des soldes, épargne moyenne, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
+| **Finances** | Saisie mensuelle des soldes (montants à la française : « 1 200 », « 1 200,50 € »), épargne mensuelle prévue (utilisée tant qu'il y a moins de 3 mois saisis) puis mesurée, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
+
+**Couleur du jour** : l'accent de l'interface change chaque jour (lundi lac, mardi sapin, mercredi ocre, jeudi framboise, vendredi ardoise, samedi lavande, dimanche cuivre), en clair et en sombre, contraste ≥ 4.5:1 vérifié. Couleurs de statut et rampes des graphiques fixes.
+
+### Variables d'environnement (extrait)
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `SLEEP_GOAL_H` | `8` | Objectif de sommeil (dette de sommeil) |
+| `SLEEP_TARGET_BED` / `SLEEP_TARGET_WAKE` | `23:00` / `07:00` | Plage cible de l'horloge du sommeil |
+| `WEATHER_LAT` / `WEATHER_LON` / `WEATHER_NAME` | `48.8566` / `2.3522` / `Paris` | Position de la météo (Open-Meteo, sans clé) |
+| `FINANCE_HORIZON` | `2028-10` | Fin de la projection financière |
+
+### Nouveaux endpoints
+
+- `GET /api/sport/calendar?metric=readiness|gym` : 365 jours, palier 0-4 par jour, séries.
+- `GET /api/sport/sleep-clock` : coucher/lever des 30 dernières nuits, médiane, plage cible.
+- `GET /api/weather` : météo actuelle, 12 h, 7 jours (cache 30 min ; 503 si Open-Meteo est injoignable sans cache).
+- `GET/PUT /api/finance/settings` : épargne mensuelle prévue.
+
+L'historique de Training Readiness est remonté jusqu'à 1 an par le worker (`get_training_readiness_range`, blocs de 28 jours, 3 blocs par heure).
+
+### Tests
+
+```bash
+docker compose build api
+docker run --rm -v "$PWD/api:/app" -w /app homelab-dashboard-api \
+  sh -c "pip install -q pytest==8.4.2 && python -m pytest -q -p no:cacheprovider"
+```
 
 ### Connexion Garmin
 
@@ -126,8 +154,9 @@ Doublons ignorés (même SIREN, même email, ou même nom + code postal).
 
 ```
 api/app/
-  routers/    tasks, garmin, sport, projects, leads, finance
-  services/   calculs purs (sport, finance) + client API data.gouv
+  routers/    tasks, garmin, sport, projects, leads, finance, weather
+  services/   calculs purs (sport, santé, calendrier, finance, montants, météo) + clients data.gouv / Open-Meteo
+api/tests/    pytest (parseur de montants, finances, calendrier, horloge du sommeil, météo)
   worker.py   synchro Garmin (jours + activités) et GitHub, toutes les heures
 front/src/
   pages/      Home, Sport, Business, Finances

@@ -26,6 +26,11 @@
   /* Rampes ordinales validées (une teinte, plus foncé = plus intense) */
   --z1: #84b9f3; --z2: #519ced; --z3: #2370cd; --z4: #1757ac; --z5: #0e3d7e;
   --sl-deep: #0e3d7e; --sl-light: #1b64be; --sl-rem: #519ced; --sl-awake: #84b9f3;
+  /* Rampe séquentielle 5 paliers (calendrier annuel, horloge du sommeil) : fixe,
+     ne suit pas l'accent du jour. Palier le plus clair ≥ 2:1 sur le fond. */
+  --seq0: #84b9f3; --seq1: #338ced; --seq2: #2370cd; --seq3: #1757ac; --seq4: #0e3d7e;
+  --cal-empty: #e3e9e1;     /* jour connu sans séance (vue Salle) */
+  --target-band: #18261f0f; /* plage de sommeil cible */
 
   --radius-l: 18px;
   --radius-m: 12px;
@@ -60,7 +65,33 @@
     /* sur fond sombre, plus clair = plus intense */
     --z1: #1757ac; --z2: #257de0; --z3: #519ced; --z4: #84b9f3; --z5: #cce3fd;
     --sl-deep: #1757ac; --sl-light: #338ced; --sl-rem: #84b9f3; --sl-awake: #cce3fd;
+    --seq0: #1757ac; --seq1: #257de0; --seq2: #519ced; --seq3: #84b9f3; --seq4: #cce3fd;
+    --cal-empty: #22392d;
+    --target-band: #e6eee812;
   }
+}
+
+/* ---------- accent du jour (lundi lac, mardi sapin…) : posé par theme.js sur <html data-day>.
+   Contraste vérifié ≥ 4.5:1 : accent sur surface / papier / surface-2 / accent-soft,
+   et --accent-ink sur --accent (boutons). Min. clair 4.91 (ocre), sombre 5.08 (lac).
+   Statuts (--good/--warning/--critical) et rampes (--z*, --sl-*, --seq*) ne changent pas. */
+:root[data-day="1"] { --accent: #1c5fa8; } /* lac */
+:root[data-day="2"] { --accent: #1b6a48; } /* sapin */
+:root[data-day="3"] { --accent: #875a10; } /* ocre */
+:root[data-day="4"] { --accent: #a8285a; } /* framboise */
+:root[data-day="5"] { --accent: #3d5467; } /* ardoise */
+:root[data-day="6"] { --accent: #6449a0; } /* lavande */
+:root[data-day="0"] { --accent: #97461f; } /* cuivre */
+:root[data-day] { --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent); --focus: var(--accent); }
+@media (prefers-color-scheme: dark) {
+  :root[data-day="1"] { --accent: #6fb2f2; }
+  :root[data-day="2"] { --accent: #5cc495; }
+  :root[data-day="3"] { --accent: #ddb05a; }
+  :root[data-day="4"] { --accent: #f08cb2; }
+  :root[data-day="5"] { --accent: #a8bccd; }
+  :root[data-day="6"] { --accent: #b9a5ee; }
+  :root[data-day="0"] { --accent: #eb9b6e; }
+  :root[data-day] { --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent); }
 }
 
 * { box-sizing: border-box; }
@@ -388,3 +419,91 @@ code { font-size: 0.85em; }
 .sk-block { height: 90px; }
 .sk-line { height: 12px; }
 @keyframes sk-pulse { 50% { opacity: .55; } }
+
+/* ---------- utilitaires ajoutés */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+input[aria-invalid="true"] { border-color: var(--critical); }
+button.secondary { background: var(--accent-soft); color: var(--accent); min-height: 44px; }
+.day-theme { display: inline-flex; align-items: center; gap: 6px; font-size: 0.78rem; font-weight: 550; color: var(--muted); white-space: nowrap; vertical-align: middle; }
+.day-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
+.header .date .day-theme { margin-left: 8px; }
+.brief-hello .day-theme { margin-left: 4px; }
+.source-planned, .source-simulated { color: var(--accent) !important; font-weight: 600; }
+.source-none { color: var(--warning) !important; }
+.planned .field.inline { flex-wrap: wrap; margin-top: 0; }
+.planned p { margin: 6px 0 0; }
+
+/* bascule à deux options */
+.segmented { display: inline-flex; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; }
+.segmented button { background: transparent; color: var(--muted); min-height: 36px; padding: 6px 14px; border-radius: 999px; font-size: 0.85rem; }
+.segmented button.on { background: var(--surface); color: var(--ink); box-shadow: 0 1px 2px #0000001f; }
+
+/* ---------- calendrier annuel */
+.cal-scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 6px; scrollbar-width: thin; }
+.cal { --cell: 13px; --gap: 3px; display: grid; grid-template-columns: 16px auto; column-gap: 4px; width: max-content; }
+.cal-months, .cal-grid { display: grid; grid-template-columns: repeat(var(--weeks), var(--cell)); gap: var(--gap); }
+.cal-months { grid-column: 2; height: 16px; font-size: 0.7rem; color: var(--muted); }
+.cal-months span { white-space: nowrap; }
+.cal-dow { grid-column: 1; display: grid; grid-template-rows: repeat(7, var(--cell)); gap: var(--gap); font-size: 0.62rem; color: var(--muted); line-height: var(--cell); }
+.cal-grid { grid-column: 2; grid-template-rows: repeat(7, var(--cell)); grid-auto-flow: column; }
+.cal-cell { width: var(--cell); height: var(--cell); border-radius: 3px; cursor: pointer; }
+.cal-cell.is-today { outline: 2px solid var(--ink); outline-offset: 1px; }
+.cal-cell.is-active { outline: 2px solid var(--muted); outline-offset: 1px; }
+.lv-0 { background: var(--seq0); } .lv-1 { background: var(--seq1); } .lv-2 { background: var(--seq2); }
+.lv-3 { background: var(--seq3); } .lv-4 { background: var(--seq4); }
+.lv-none { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.cal-legend { margin-top: 4px; }
+.cal-swatch { width: 11px; height: 11px; }
+@media (min-width: 900px) { .cal { --cell: 14px; } }
+
+/* vue Salle : 0 = jour sans séance (connu), différent du palier 0 de la forme */
+.metric-gym .lv-0 { background: var(--cal-empty); }
+
+/* ---------- horloge du sommeil */
+.sleep-clock { touch-action: pan-y; }
+.sleep-clock .target-band { fill: var(--target-band); }
+.sleep-clock .median { stroke: var(--ink); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.sleep-clock .row-hover { fill: var(--ink); opacity: 0.06; }
+.sleep-clock .small-label { font-size: 11px; }
+.sleep-bar.lv-0 { fill: var(--seq0); } .sleep-bar.lv-1 { fill: var(--seq1); } .sleep-bar.lv-2 { fill: var(--seq2); }
+.sleep-bar.lv-3 { fill: var(--seq3); } .sleep-bar.lv-4 { fill: var(--seq4); }
+.sleep-bar.lv-none { fill: transparent; stroke: var(--muted); stroke-width: 1; box-shadow: none; }
+.target-swatch { background: var(--target-band); box-shadow: inset 0 0 0 1px var(--line); }
+.median-swatch { width: 0; height: 12px; border-left: 2px dashed var(--ink); display: inline-block; }
+
+/* ---------- météo */
+.brief-lines .wx-icon { vertical-align: -3px; color: var(--accent); }
+.hour-strip { margin: -6px 0 18px; overflow-x: auto; scrollbar-width: none; }
+.hour-strip ol { list-style: none; margin: 0; padding: 0; display: flex; gap: 6px; width: max-content; }
+.hour-strip li {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 56px; padding: 10px 6px 8px;
+  background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-m); font-size: 0.8rem;
+}
+.hour-strip li.now { border-color: var(--accent); background: var(--accent-soft); }
+.hs-hour { color: var(--muted); font-weight: 550; }
+.hs-temp { font-stretch: 125%; font-weight: 650; font-size: 0.95rem; }
+.hs-rain { display: inline-flex; align-items: center; gap: 2px; font-size: 0.7rem; color: var(--muted); min-height: 1em; }
+.hs-rain.wet { color: var(--ink); font-weight: 650; }
+.wx-icon { flex: 0 0 auto; color: var(--muted); }
+.wx-clear, .wx-partly { color: var(--contour); }
+.wx-rain, .wx-showers, .wx-drizzle, .wx-storm { color: var(--accent); }
+.wx-now { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
+.wx-now .wx-icon { color: var(--accent); }
+.wx-sun { margin-left: auto; align-items: flex-end; }
+.wx-sun span { display: inline-flex; align-items: center; gap: 4px; }
+.wx-weekend { margin: 0 0 8px; }
+.wx-days { list-style: none; margin: 0; padding: 0; }
+.wx-days li {
+  display: grid; grid-template-columns: minmax(84px, 1fr) 22px 38px 30px minmax(50px, 1.4fr) 30px; align-items: center;
+  gap: 8px; padding: 7px 8px; border-top: 1px solid var(--line);
+}
+.wx-days li:first-child { border-top: 0; }
+.wx-days li.weekend { background: var(--accent-soft); border-radius: var(--radius-s); border-top-color: transparent; grid-template-rows: auto auto; }
+.wx-days li.weekend + li { border-top-color: transparent; }
+.wx-day { font-weight: 550; text-transform: capitalize; font-size: 0.9rem; }
+.wx-pop { text-align: right; color: var(--muted); }
+.wx-min { text-align: right; }
+.wx-range { position: relative; height: 6px; border-radius: 999px; background: var(--surface-2); }
+.wx-range span { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--muted); opacity: .7; }
+.wx-hike { grid-column: 1 / -1; margin: 2px 0 0; justify-self: start; font-size: 0.8rem; padding: 3px 10px 3px 4px; }
+.wx-hike .status-icon { width: 18px; height: 18px; flex-basis: 18px; font-size: 0.7rem; }

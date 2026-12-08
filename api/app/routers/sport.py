@@ -1,4 +1,5 @@
 from datetime import date, datetime, timedelta, timezone
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import func, select
@@ -8,7 +9,7 @@ from .. import config
 from ..db import get_db
 from ..models import GARMIN_SYNC_KIND, GarminActivity, GarminDaily, GarminRaw, SyncRequest
 from ..schemas import ActivityOut, SportSummary, SyncStatus
-from ..services import health, sport
+from ..services import calendar, health, sport
 
 router = APIRouter(prefix="/sport", tags=["sport"])
 
@@ -35,12 +36,14 @@ def summary(db: Session = Depends(get_db)):
         )
     )
     recent = sorted(activities, key=lambda a: a.start_time, reverse=True)[:10]
+    gym_today = any(a.type_key in config.GYM_ACTIVITY_TYPES and a.start_time.date() == today for a in activities)
 
     return {
         "goal": config.GYM_WEEKLY_GOAL,
         "gym_this_week": weeks[-1]["gym_sessions"],
         "streak_weeks": sport.streak(weeks, config.GYM_WEEKLY_GOAL),
         "readiness": sport.readiness(today_row, float(baseline) if baseline else None),
+        "gym_today": gym_today,
         "today": today_row,
         "weeks": weeks[-DISPLAY_WEEKS:],
         "recent": recent,
@@ -80,6 +83,39 @@ def health_summary(db: Session = Depends(get_db)):
     out["last_sync_at"] = _last_sync_at(db)
     out["device_sync_at"] = _device_sync_at(db)
     return out
+
+
+@router.get("/calendar")
+def year_calendar(metric: Literal["readiness", "gym"] = "readiness", db: Session = Depends(get_db)):
+    """Calendrier des 365 derniers jours : forme (Training Readiness) ou jours de salle."""
+    today = date.today()
+    since = today - timedelta(days=calendar.CALENDAR_DAYS - 1)
+    if metric == "readiness":
+        rows = db.execute(
+            select(GarminDaily.day, GarminDaily.readiness_score)
+            .where(GarminDaily.day >= since, GarminDaily.readiness_score.is_not(None))
+        ).all()
+        values = {d: v for d, v in rows}
+    else:
+        rows = db.execute(
+            select(func.date(GarminActivity.start_time), func.count())
+            .where(GarminActivity.start_time >= datetime.combine(since, datetime.min.time()),
+                   GarminActivity.type_key.in_(config.GYM_ACTIVITY_TYPES))
+            .group_by(func.date(GarminActivity.start_time))
+        ).all()
+        values = {d: n for d, n in rows}
+    return calendar.year_calendar(metric, values, today)
+
+
+@router.get("/sleep-clock")
+def sleep_clock(db: Session = Depends(get_db)):
+    """Coucher et lever des 30 dernières nuits, médiane et plage cible."""
+    today = date.today()
+    rows = db.scalars(
+        select(GarminDaily).where(GarminDaily.day >= today - timedelta(days=health.CLOCK_NIGHTS - 1))
+        .order_by(GarminDaily.day)
+    ).all()
+    return health.sleep_clock(rows, today, config.SLEEP_TARGET_BED, config.SLEEP_TARGET_WAKE)
 
 
 # ------------------------------------------------------------------ synchro

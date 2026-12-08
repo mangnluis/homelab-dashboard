@@ -19,12 +19,21 @@ HIKE_ACTIVITY_TYPES = _set(
 
 # --- Santé
 SLEEP_GOAL_H = float(os.getenv("SLEEP_GOAL_H", "8"))
+# Plage de sommeil visée (bande de l'horloge du sommeil), heure locale HH:MM
+SLEEP_TARGET_BED = os.getenv("SLEEP_TARGET_BED", "23:00")
+SLEEP_TARGET_WAKE = os.getenv("SLEEP_TARGET_WAKE", "07:00")
 # Bouton « Synchroniser » : une demande non prise en charge par le worker dans ce
 # délai (worker arrêté) expire au lieu d'être exécutée des heures plus tard
 SYNC_REQUEST_TTL = timedelta(minutes=10)
 
 # --- Finances : horizon de projection (fin de l'alternance par défaut)
 FINANCE_HORIZON = date.fromisoformat(os.getenv("FINANCE_HORIZON", "2028-10") + "-01")
+
+
+# --- Météo (Open-Meteo, sans clé) : Paris par défaut
+WEATHER_LAT = float(os.getenv("WEATHER_LAT") or "48.8566")
+WEATHER_LON = float(os.getenv("WEATHER_LON") or "2.3522")
+WEATHER_NAME = os.getenv("WEATHER_NAME") or "Paris"
 
 
 def leads_api_key() -> str | None:

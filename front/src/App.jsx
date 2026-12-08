@@ -4,6 +4,7 @@ import Home from "./pages/Home.jsx";
 import Sport from "./pages/Sport.jsx";
 import Business from "./pages/Business.jsx";
 import Finances from "./pages/Finances.jsx";
+import DayTheme from "./components/DayTheme.jsx";
 
 const TABS = [
   { id: "home", label: "Accueil", Icon: House, Page: Home },
@@ -33,7 +34,7 @@ export default function App() {
       <nav className="rail" aria-label="Sections">
         <div className="brand"><Mountain size={22} aria-hidden="true" />Homelab</div>
         <NavLinks current={current.id} iconSize={19} />
-        <div className="rail-foot">Servi par l'OptiPlex via Tailscale</div>
+        <div className="rail-foot"><DayTheme /><br />Servi par l'OptiPlex via Tailscale</div>
       </nav>
 
       <main className="app">
@@ -41,7 +42,7 @@ export default function App() {
           <header className="header">
             <div>
               <h1>{current.label}</h1>
-              <p className="date">{today}</p>
+              <p className="date">{today} <DayTheme /></p>
             </div>
           </header>
         )}

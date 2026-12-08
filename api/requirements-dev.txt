@@ -1,0 +1,3 @@
+# Tests uniquement (pas installé dans l'image de prod)
+-r requirements.txt
+pytest==8.4.2

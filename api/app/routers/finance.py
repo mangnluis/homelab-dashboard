@@ -7,11 +7,13 @@ from sqlalchemy.orm import Session
 
 from .. import config
 from ..db import get_db
-from ..models import FinanceAccount, FinanceGoal, FinanceSnapshot
+from ..models import FinanceAccount, FinanceGoal, FinanceSettings, FinanceSnapshot
 from ..schemas import (
     AccountIn,
     AccountOut,
     AccountUpdate,
+    FinanceSettingsIn,
+    FinanceSettingsOut,
     FinanceSummary,
     GoalIn,
     GoalOut,
@@ -19,6 +21,7 @@ from ..schemas import (
     SnapshotOut,
 )
 from ..services import finance
+from ..services.money import parse_amount
 
 router = APIRouter(prefix="/finance", tags=["finance"])
 
@@ -124,16 +127,46 @@ def delete_goal(goal_id: int, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
+# ------------------------------------------------------------------ réglages
+SETTINGS_ID = 1
+
+
+def _settings(db: Session) -> FinanceSettings | None:
+    return db.get(FinanceSettings, SETTINGS_ID)
+
+
+@router.get("/settings", response_model=FinanceSettingsOut)
+def get_settings(db: Session = Depends(get_db)):
+    row = _settings(db)
+    return {"planned_monthly_saving": row.planned_monthly_saving if row else None}
+
+
+@router.put("/settings", response_model=FinanceSettingsOut)
+def save_settings(payload: FinanceSettingsIn, db: Session = Depends(get_db)):
+    row = _settings(db) or FinanceSettings(id=SETTINGS_ID)
+    row.planned_monthly_saving = payload.planned_monthly_saving
+    db.merge(row)
+    db.commit()
+    return payload
+
+
 # ------------------------------------------------------------------ synthèse
 @router.get("/summary", response_model=FinanceSummary)
 def summary(
-    monthly_saving: float | None = Query(default=None, description="Simuler une épargne mensuelle"),
+    monthly_saving: str | None = Query(
+        default=None, description="Simuler une épargne mensuelle (accepte « 1 200 », « 350,50 € »)"),
     db: Session = Depends(get_db),
 ):
+    try:
+        override = parse_amount(monthly_saving)
+    except ValueError as exc:
+        raise HTTPException(422, str(exc))
+    settings = _settings(db)
     return finance.summarize(
         accounts=db.scalars(select(FinanceAccount)).all(),
         snapshots=db.scalars(select(FinanceSnapshot)).all(),
         goals=db.scalars(select(FinanceGoal).order_by(FinanceGoal.target_amount)).all(),
         horizon=config.FINANCE_HORIZON,
-        monthly_saving_override=monthly_saving,
+        monthly_saving_override=override,
+        planned_saving=settings.planned_monthly_saving if settings else None,
     )

@@ -31,6 +31,8 @@ export const api = {
   // Sport
   sportSummary: () => request("/sport/summary"),
   sportHealth: () => request("/sport/health"),
+  sportCalendar: (metric) => request(`/sport/calendar?metric=${metric}`),
+  sleepClock: () => request("/sport/sleep-clock"),
   requestSync: () => request("/sport/sync", { method: "POST" }),
   syncStatus: () => request("/sport/sync"),
 
@@ -60,4 +62,9 @@ export const api = {
   createGoal: (data) => request("/finance/goals", json("POST", data)),
   deleteGoal: (id) => request(`/finance/goals/${id}`, { method: "DELETE" }),
   financeSummary: (params = {}) => request("/finance/summary" + qs(params)),
+  financeSettings: () => request("/finance/settings"),
+  saveFinanceSettings: (data) => request("/finance/settings", json("PUT", data)),
+
+  // Météo
+  weather: () => request("/weather"),
 };

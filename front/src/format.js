@@ -52,3 +52,25 @@ export const fmtSyncTime = (iso) => {
   if (days === 1) return `hier à ${time}`;
   return `le ${d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" })} à ${time}`;
 };
+
+/** Heure locale "HH:MM" d'un horodatage ISO (sans fuseau = heure locale). */
+export const fmtClock = (iso) =>
+  iso ? parseDate(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "—";
+
+/**
+ * Montant saisi à la française -> nombre. Accepte « 1 200 », « 1 200,50 € »,
+ * espaces insécables, « 1.200,50 », signe moins. Renvoie null si vide, NaN si
+ * illisible (mêmes règles que api/app/services/money.py).
+ */
+export function parseAmount(value) {
+  if (value === null || value === undefined) return null;
+  if (typeof value === "number") return value;
+  let t = String(value).trim()
+    .replace(/eur(os?)?|€/gi, "")
+    .replace(/[\s   ']/g, "")
+    .replace(/−/g, "-");
+  if (!t) return null;
+  if (t.includes(",")) t = t.replace(/\./g, "").replace(",", ".");
+  else if (/^[+-]?\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, "");
+  return /^[+-]?\d+(\.\d+)?$/.test(t) ? Number(t) : NaN;
+}
