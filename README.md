@@ -126,6 +126,16 @@ docker run --rm -v "$PWD/api:/app" -w /app homelab-dashboard-api \
   sh -c "pip install -q pytest==8.4.2 && python -m pytest -q -p no:cacheprovider"
 ```
 
+Les tests de synchro de l'entraînement ont besoin d'un Postgres jetable (sinon ils sont sautés) :
+
+```bash
+docker network create trtest
+docker run -d --rm --name trtest-db --network trtest -e POSTGRES_USER=t -e POSTGRES_PASSWORD=t -e POSTGRES_DB=t postgres:16-alpine
+docker run --rm --network trtest -e TEST_DATABASE_URL=postgresql+psycopg://t:t@trtest-db/t \
+  -v "$PWD/api:/app" -w /app homelab-dashboard-api \
+  sh -c "pip install -q pytest==8.4.2 && python -m pytest -q -p no:cacheprovider"
+```
+
 ### Connexion Garmin
 
 Une seule fois, après `docker compose up` : double-clic sur `garmin-login.cmd` (ou `docker compose run --rm worker python -m app.garmin_login`).

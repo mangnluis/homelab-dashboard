@@ -13,7 +13,7 @@ import httpx
 from apscheduler.schedulers.blocking import BlockingScheduler
 from sqlalchemy import func, select
 
-from . import models  # noqa: F401
+from . import models, models_training  # noqa: F401
 from .db import SessionLocal, sync_schema
 from . import config
 from .models import GARMIN_SYNC_KIND, GarminActivity, GarminDaily, GarminRaw, Project, SyncRequest
