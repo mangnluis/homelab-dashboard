@@ -4,6 +4,18 @@ import { ArrowDownRight, ArrowRight, ArrowUpRight, Cloud, CloudOff, Minus, Plus,
 import { fmtKg, parseNum } from "./logic.js";
 import { sync, useTraining } from "./store.js";
 
+/**
+ * Mode focus (téléphone) : pendant une séance ou l'édition d'un programme, on
+ * masque l'en-tête, les sous-onglets et la barre du bas pour laisser l'écran au
+ * contenu (voir .tr-focus dans training.css).
+ */
+export function useFocusMode() {
+  useEffect(() => {
+    document.documentElement.classList.add("tr-focus");
+    return () => document.documentElement.classList.remove("tr-focus");
+  }, []);
+}
+
 /** Répète une action tant que le bouton est maintenu (après 400 ms). */
 function useHoldRepeat(action) {
   const timers = useRef([]);

@@ -9,7 +9,7 @@ import {
   Pause, Play, Plus, Repeat, Timer, Trash2,
 } from "lucide-react";
 import ExercisePicker from "./ExercisePicker.jsx";
-import { Empty, Scale, Sheet, Stepper, Trend } from "./ui.jsx";
+import { Empty, Scale, Sheet, Stepper, Trend, useFocusMode } from "./ui.jsx";
 import { all, get, newId, patch, remove, save, useTraining } from "./store.js";
 import {
   activeProgram, cardioCompare, compareSets, fmtDayMonth, fmtKg, fmtRange, fmtRest, fmtShortDay, isoDay,
@@ -309,6 +309,7 @@ function Workout({ workout, onExit }) {
   const [summary, setSummary] = useState(false);
   const live = !workout.finished_at;
   useWakeLock(live);
+  useFocusMode();
   useEffect(() => { sessionStorage.setItem(storageKey, String(idx)); }, [idx, storageKey]);
   useEffect(() => { window.scrollTo({ top: 0, behavior: "smooth" }); }, [idx]);
 

@@ -11,7 +11,7 @@ import {
 } from "lucide-react";
 import ExercisePicker from "./ExercisePicker.jsx";
 import Sortable from "./Sortable.jsx";
-import { Chips, Scale, Stepper } from "./ui.jsx";
+import { Chips, Scale, Stepper, useFocusMode } from "./ui.jsx";
 import { all, get, newId, save, useTraining } from "./store.js";
 import {
   DEFAULT_CARDIO, DEFAULT_ITEM, WEEKDAYS, cloneSession, fmtKg, fmtRange, fmtRest, groupSupersets, isoDay, mondayOf,
@@ -312,6 +312,7 @@ export default function ProgramEditor({ programId, onDone }) {
   const [step, setStep] = useState(() => (get("program", programId)?.sessions?.length ? 2 : 0));
   const autosave = useAutosave(program);
   useEffect(() => { window.scrollTo({ top: 0 }); }, [step]);
+  useFocusMode();
 
   if (!program) return <p className="muted">Programme introuvable.</p>;
 

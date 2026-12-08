@@ -126,6 +126,12 @@ h1, h2, h3 { font-stretch: 112%; letter-spacing: -0.015em; }
 .header h1 { margin: 0; font-size: 1.75rem; font-weight: 700; }
 .header .date { margin: 2px 0 0; color: var(--muted); }
 .header .date::first-letter { text-transform: uppercase; }
+/* téléphone : en-tête compact, le contenu commence plus haut */
+@media (max-width: 899px) {
+  .header { margin-bottom: 12px; align-items: center; }
+  .header h1 { font-size: 1.4rem; }
+  .header .date { font-size: 0.85rem; }
+}
 
 .tabs-bottom {
   position: fixed; inset: auto 0 0 0; z-index: 10; display: flex;

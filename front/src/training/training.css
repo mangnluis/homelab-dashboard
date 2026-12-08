@@ -29,11 +29,13 @@ button.secondary { width: auto; }
   transition: background .2s, color .2s;
 }
 .subtabs a.on { background: var(--surface); color: var(--accent); box-shadow: 0 1px 3px #0000001f; }
-@media (max-width: 480px) {
-  .subtabs { width: 100%; justify-content: space-between; }
-  .subtabs a { padding: 8px 9px; font-size: 0.8rem; gap: 4px; }
+/* téléphone : 4 sous-onglets de même largeur sur toute la ligne, sans icône */
+@media (max-width: 600px) {
+  .subtabs { width: 100%; }
+  .subtabs a { flex: 1 1 0; min-width: 0; justify-content: center; padding: 8px 4px; font-size: 0.8rem; }
   .subtabs a svg { display: none; }
 }
+@media (max-width: 360px) { .subtabs a { font-size: 0.74rem; padding: 8px 2px; } }
 .sync-badge {
   min-height: 30px; padding: 4px 10px; border-radius: 999px; font-size: 0.76rem; font-weight: 600;
   background: var(--surface-2); color: var(--muted); gap: 5px;
@@ -41,7 +43,7 @@ button.secondary { width: auto; }
 .sync-badge.sb-good { color: var(--good); }
 .sync-badge.sb-info { background: var(--accent-soft); color: var(--accent); }
 .sync-badge.sb-warning { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
-@media (max-width: 480px) { .sync-badge { margin-left: auto; } }
+.header .sync-badge { flex: 0 0 auto; align-self: center; }
 
 .subtab-body { animation: tr-in .22s ease-out both; }
 @keyframes tr-in { from { opacity: 0; transform: translateY(6px); } }
@@ -77,7 +79,8 @@ button.secondary { width: auto; }
 .stepper-m .step-btn { width: 46px; min-height: 46px; }
 .stepper-m .step-value input { min-height: 46px; font-size: 1.25rem !important; }
 .set-steppers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-@media (max-width: 360px) { .set-steppers { grid-template-columns: 1fr; } }
+/* téléphone : un stepper par ligne, sinon le champ du milieu n'affiche plus « 102,5 » ou « 13 618 » */
+@media (max-width: 520px) { .set-steppers { grid-template-columns: 1fr; } }
 
 /* ---------- échelles 1-5 / RPE */
 .scale { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
@@ -249,7 +252,7 @@ button.secondary { width: auto; }
 /* ---------- suivi quotidien */
 .day-editor { display: flex; flex-direction: column; gap: 14px; }
 .day-nav { display: flex; align-items: center; justify-content: space-between; }
-.daily-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.daily-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; align-items: end; }
 .daily-field { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .daily-score { display: flex; flex-direction: column; gap: 6px; }
 .daily-score-label { font-weight: 650; font-size: 0.92rem; }
@@ -349,3 +352,17 @@ thead .xl-sticky { z-index: 2; color: var(--muted); font-size: 0.72rem; }
 .mbar { height: 10px; background: var(--surface-2); border-radius: 999px; overflow: hidden; }
 .mbar span { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
 .muscle-bars strong { text-align: right; }
+
+/* ---------- mode focus (séance en cours, édition d'un programme) sur téléphone :
+   l'écran entier pour le contenu, la barre Précédent / Suivant tout en bas */
+@media (max-width: 899px) {
+  .tr-focus .header, .tr-focus .subtabs-wrap, .tr-focus .tabs-bottom { display: none; }
+  .tr-focus .app {
+    padding-top: calc(10px + env(safe-area-inset-top));
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .tr-focus .ex-nav { bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .tr-focus .rest { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .tr-focus .workout-bar { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
+    background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(8px); }
+}

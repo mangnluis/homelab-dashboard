@@ -4,7 +4,6 @@ import SessionTab from "../training/Session.jsx";
 import ProgressTab from "../training/Progress.jsx";
 import TrackingTab from "../training/Tracking.jsx";
 import ProgramsTab from "../training/Programs.jsx";
-import { SyncBadge } from "../training/ui.jsx";
 import { dismissRejected, useTraining } from "../training/store.js";
 import "../training/training.css";
 
@@ -43,7 +42,6 @@ export default function Training() {
             </a>
           ))}
         </nav>
-        <SyncBadge />
       </div>
       {t.rejected.length > 0 && (
         <div className="error row-between" role="alert">

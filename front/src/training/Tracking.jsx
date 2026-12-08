@@ -61,7 +61,7 @@ function DayEditor({ day, setDay, lastWeight, garminSteps, hadWorkout }) {
         onChange={(v) => update("weight", v)} />
 
       <div className="daily-grid">
-        <div className="daily-field"><span>Séance effectuée{hadWorkout && entry?.session_done == null ? " (séance trouvée)" : ""}</span>
+        <div className="daily-field"><span>Séance faite{hadWorkout && entry?.session_done == null ? <span className="small"> · trouvée</span> : null}</span>
           <YesNo label="Séance effectuée" value={entry?.session_done ?? null} onChange={(v) => update("session_done", v)} /></div>
         <div className="daily-field"><span>Repas libre</span>
           <YesNo label="Repas libre" value={entry?.free_meal ?? null} onChange={(v) => update("free_meal", v)} /></div>
