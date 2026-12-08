@@ -66,6 +66,9 @@ def readiness_section(rows) -> dict:
     return {
         "available": True,
         "score": today.readiness_score,
+        "at": today.readiness_at,
+        "from_wake": "WAKE" in (today.readiness_context or "").upper(),
+        "wake_score": today.readiness_wake_score,
         "level": READINESS_FR.get(level, level.title() or "—"),
         "tone": READINESS_TONE.get(level, "neutral"),
         "feedback": (today.readiness_feedback or "").replace("_", " ").capitalize() or None,

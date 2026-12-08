@@ -107,17 +107,32 @@ def parse_hrv(data: dict | None) -> dict:
     }
 
 
+def _local_iso(value) -> datetime | None:
+    try:
+        return datetime.fromisoformat(str(value)) if value else None
+    except ValueError:
+        return None
+
+
 def parse_readiness(entries: list | dict | None) -> dict:
-    """Plusieurs scores par jour : on garde celui du réveil, sinon le plus récent."""
+    """Plusieurs scores par jour (réveil, puis recalculs après une activité) :
+    on garde le plus récent, et à part le score du réveil."""
     if isinstance(entries, dict):
         entries = [entries]
     entries = [e for e in (entries or []) if isinstance(e, dict) and e.get("score") is not None]
     if not entries:
         return {}
+
+    def ts(e):
+        return str(e.get("timestampLocal") or e.get("timestamp") or "")
+
+    best = max(entries, key=ts)
     wake = [e for e in entries if "WAKE" in str(e.get("inputContext", "")).upper()]
-    best = max(wake or entries, key=lambda e: str(e.get("timestampLocal") or e.get("timestamp") or ""))
     return {
         "readiness_score": best.get("score"),
+        "readiness_at": _local_iso(best.get("timestampLocal")),
+        "readiness_context": best.get("inputContext"),
+        "readiness_wake_score": max(wake, key=ts).get("score") if wake else None,
         "readiness_level": best.get("level"),
         "readiness_feedback": best.get("feedbackShort"),
         "recovery_time_min": best.get("recoveryTime"),

@@ -73,8 +73,12 @@ class GarminDaily(Base):
     hrv_status: Mapped[str | None] = mapped_column(String(30), default=None)
     hrv_baseline_low: Mapped[float | None]
     hrv_baseline_high: Mapped[float | None]
-    # Training Readiness (score du matin)
+    # Training Readiness : score le plus récent (recalculé par la montre après une
+    # activité) + score du réveil, gardé à part pour comparaison
     readiness_score: Mapped[int | None]
+    readiness_at: Mapped[datetime | None] = mapped_column(DateTime, default=None)  # heure locale
+    readiness_context: Mapped[str | None] = mapped_column(String(40), default=None)
+    readiness_wake_score: Mapped[int | None]
     readiness_level: Mapped[str | None] = mapped_column(String(30), default=None)
     readiness_feedback: Mapped[str | None] = mapped_column(String(80), default=None)
     recovery_time_min: Mapped[int | None]

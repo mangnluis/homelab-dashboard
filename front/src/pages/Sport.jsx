@@ -74,6 +74,19 @@ export function GymProgress({ done, goal }) {
 const signed = (v, unit = "") => (v > 0 ? `+${fmtNum(v)}${unit}` : `${fmtNum(v)}${unit}`);
 
 // ------------------------------------------------------------------ sections
+const fmtClock = (iso) => new Date(iso).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+
+/** "Calculé au réveil, 07:15" ou "Mis à jour à 18:40, au réveil : 100" */
+function ReadinessTime({ readiness: r }) {
+  if (!r.at) return null;
+  if (r.from_wake) return <span className="muted small">Calculé au réveil, {fmtClock(r.at)}</span>;
+  return (
+    <span className="muted small">
+      Mis à jour à {fmtClock(r.at)}{r.wake_score != null ? `, au réveil : ${r.wake_score}` : ""}
+    </span>
+  );
+}
+
 function FormCard({ readiness, gym, today }) {
   return (
     <section className="card">
@@ -91,6 +104,7 @@ function FormCard({ readiness, gym, today }) {
               <Status tone={readiness.tone}>{readiness.level}</Status>
               <span className="muted small">Training Readiness{readiness.feedback ? `, ${readiness.feedback.toLowerCase()}` : ""}</span>
               {readiness.recovery_hours ? <span className="muted small">Récupération restante : {readiness.recovery_hours} h</span> : null}
+              <ReadinessTime readiness={readiness} />
             </div>
           </div>
           <div className="factors">
