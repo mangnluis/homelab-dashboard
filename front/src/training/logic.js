@@ -153,6 +153,8 @@ export function weeklyHistory(exerciseId, workouts, sets) {
   const weeks = new Map();
   for (const s of sets) {
     if (s.exercise_id !== exerciseId) continue;
+    // Série sans mesure (« Broken », machine prise…) : pas une semaine à 0 kg
+    if (s.load_kg == null && s.reps == null && s.duration_min == null && s.distance_km == null) continue;
     const day = dayOf.get(s.workout_id);
     if (!day) continue;
     const wk = mondayOf(day);

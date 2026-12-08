@@ -59,6 +59,10 @@ test("historique hebdo", () => {
   assert.equal(h[0].week, "2026-11-30");
   assert.equal(h[0].maxLoad, 50);
   assert.equal(h[0].volume, 650);
+  // une semaine où les séries n'ont qu'un commentaire ne compte pas
+  const h2 = weeklyHistory("x", [...workouts, { id: "wz", day: "2027-01-04" }],
+    [...sets, { workout_id: "wz", exercise_id: "x", load_kg: null, reps: null, comment: "Broken" }]);
+  assert.equal(h2.length, 2);
 });
 
 test("recherche sans accents, avec filtres", () => {
