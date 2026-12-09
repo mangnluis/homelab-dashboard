@@ -45,7 +45,9 @@ button.secondary { width: auto; }
 .sync-badge.sb-warning { background: color-mix(in srgb, var(--warning) 16%, transparent); color: var(--warning); }
 .header .sync-badge { flex: 0 0 auto; align-self: center; }
 
-.subtab-body { animation: tr-in .22s ease-out both; }
+/* fill « backwards » : aucun transform ne reste après l'animation, sinon il piège les
+   éléments position: fixed (minuteur, Précédent / Suivant) dans le sous-onglet */
+.subtab-body { animation: tr-in .22s ease-out backwards; }
 @keyframes tr-in { from { opacity: 0; transform: translateY(6px); } }
 
 /* pastille « N non synchronisées » sur l'onglet du bas */
@@ -167,7 +169,8 @@ button.secondary { width: auto; }
 .chev.open { transform: rotate(90deg); }
 
 /* ---------- séance en cours */
-.workout { display: flex; flex-direction: column; gap: 12px; padding-bottom: 70px; }
+/* place pour le minuteur + Précédent / Suivant, qui flottent en bas */
+.workout { display: flex; flex-direction: column; gap: 12px; padding-bottom: 150px; }
 .workout-bar { display: flex; align-items: center; gap: 8px; }
 .workout-bar strong { font-size: 1.05rem; }
 .date-link {
@@ -365,4 +368,75 @@ thead .xl-sticky { z-index: 2; color: var(--muted); font-size: 0.72rem; }
   .tr-focus .rest { bottom: calc(82px + env(safe-area-inset-bottom)); }
   .tr-focus .workout-bar { position: sticky; top: 0; z-index: 6; margin: 0 -16px; padding: calc(6px + env(safe-area-inset-top)) 16px 6px;
     background: color-mix(in srgb, var(--paper) 90%, transparent); backdrop-filter: blur(8px); }
+}
+
+/* ---------- portrait : la colonne de comparaison n'existe qu'en paysage */
+.ex-main { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.ex-side { display: none; }
+
+/* ==========================================================================
+   Téléphone à l'horizontale (voir styles.css)
+   ========================================================================== */
+@media (orientation: landscape) and (max-height: 500px) {
+  .subtabs { width: auto; }
+  .subtabs a svg { display: inline; }
+  .set-steppers { grid-template-columns: 1fr 1fr; }
+
+  /* séance : saisie à gauche, dernière fois + progression + minuteur à droite */
+  .workout { padding-bottom: 8px; gap: 8px; }
+  .ex-screen { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; padding: 12px 14px; }
+  .ex-name { font-size: 1.2rem; }
+  .ex-main .prev-line { display: none; }
+  .ex-side {
+    display: flex; flex-direction: column; gap: 8px; position: sticky; top: 8px;
+  }
+  .ex-side-h { margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.85rem; color: var(--muted); font-weight: 650; }
+  .ex-compare { width: 100%; border-collapse: collapse; font-size: 0.86rem; font-variant-numeric: tabular-nums; }
+  .ex-compare th, .ex-compare td { padding: 6px 4px; border-top: 1px solid var(--line); text-align: left; }
+  .ex-compare thead th { border-top: 0; font-size: 0.72rem; color: var(--muted); font-weight: 600; }
+  .ex-compare tbody th { width: 22px; color: var(--muted); }
+  .ex-compare tr.on { background: var(--accent-soft); }
+  /* Précédent / Suivant et minuteur en bas de la colonne de droite : la
+     colonne de saisie garde toute la hauteur, tout reste sous le pouce droit */
+  .workout > .ex-nav {
+    position: fixed; z-index: 6; margin: 0; padding: 6px;
+    right: calc(12px + env(safe-area-inset-right)); bottom: calc(8px + env(safe-area-inset-bottom)); width: min(400px, 38%);
+  }
+  .ex-nav button { min-height: 46px; }
+  .ex-side { padding-bottom: 130px; }
+  .rest {
+    left: auto; transform: none; right: calc(12px + env(safe-area-inset-right));
+    bottom: calc(70px + env(safe-area-inset-bottom)); width: min(400px, 38%);
+    animation-name: rest-in-side;
+  }
+  .wizard > .ex-nav { position: sticky; bottom: calc(6px + env(safe-area-inset-bottom)); }
+  .ex-head .stack > .muted.small:first-child { display: none; } /* « Exercice 1/5 » : déjà dans les puces */
+  .rest.done { animation: rest-in-side .25s both, shake-side .5s .1s 2; }
+
+  /* suivi : saisie du jour | semaine, courbes en dessous */
+  .stack.tracking { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .tracking > :not(.day-editor):not(:nth-child(2)) { grid-column: 1 / -1; }
+  .week-scroll { margin: 0 -10px; padding: 0 10px; }
+  .week-grid { min-width: 0; }
+
+  /* assistant de programme : étapes compactes, Précédent / Suivant toujours visibles */
+  .wizard { padding-bottom: 8px; gap: 8px; }
+  .steps button { flex-direction: row; justify-content: center; min-height: 38px; gap: 6px; }
+  .wizard .ex-nav { width: 100%; }
+  .sheet { max-height: 94dvh; }
+  .sheet.tall { height: 94dvh; }
+}
+@keyframes rest-in-side { from { transform: translateY(30px); opacity: 0; } }
+@keyframes shake-side { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+
+/* mode focus en paysage : pas de rail, toute la largeur (encoche comprise) */
+@media (orientation: landscape) and (max-height: 500px) {
+  .tr-focus .app {
+    padding: calc(4px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(8px + env(safe-area-inset-bottom)) calc(16px + env(safe-area-inset-left));
+  }
+  /* la barre du haut défile avec la page : toute la hauteur pour la saisie */
+  .tr-focus .workout .workout-bar { position: static; padding-top: calc(4px + env(safe-area-inset-top)); }
+  .tr-focus .workout > .ex-nav { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .tr-focus .rest { bottom: calc(70px + env(safe-area-inset-bottom)); }
 }

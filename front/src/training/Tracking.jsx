@@ -6,6 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarDays, ChevronLeft, ChevronRight, LineChart as LineIcon, Scale as ScaleIcon, Watch } from "lucide-react";
 import { api } from "../api";
 import { LineChart } from "../components/charts.jsx";
+import { useLandscapePhone } from "../hooks";
 import { Chips, Scale, Stepper, YesNo } from "./ui.jsx";
 import { all, get, save, useTraining } from "./store.js";
 import {
@@ -146,6 +147,7 @@ function WeekGrid({ monday, setMonday, dailyById, selected, onSelect }) {
 }
 
 function Curves({ daily }) {
+  const flat = useLandscapePhone();
   const [metric, setMetric] = useState("weight");
   const [span, setSpan] = useState(12);
   const since = addDays(mondayOf(isoDay()), -7 * (span - 1));
@@ -191,7 +193,7 @@ function Curves({ daily }) {
       )}
       {points.length > 1 ? (
         <LineChart
-          points={points} height={200} zeroBased={metric !== "weight" && metric !== "steps"}
+          points={points} height={flat ? 140 : 200} zeroBased={metric !== "weight" && metric !== "steps"}
           format={(v) => (metric === "weight" ? `${fmt1(v)} kg` : metric === "steps" ? Math.round(v).toLocaleString("fr-FR") : fmt1(v))}
           formatTick={(v) => (metric === "steps" ? fmtSteps(Math.round(v)) : fmt1(v))}
           formatX={fmtDayMonth}
@@ -226,7 +228,7 @@ export default function TrackingTab() {
   useEffect(() => { setMonday(mondayOf(day)); }, [day]);
 
   return (
-    <div className="stack gap-l">
+    <div className="stack gap-l tracking">
       <DayEditor day={day} setDay={setDay} lastWeight={lastWeight} garminSteps={garminSteps} hadWorkout={workoutDays.has(day)} />
       <WeekGrid monday={monday} setMonday={setMonday} dailyById={dailyById} selected={day} onSelect={select} />
       <Curves daily={daily} />

@@ -156,17 +156,19 @@ function FinanceGlance() {
 export default function Home() {
   const weather = useApi(() => api.weather(), [], { refreshMinutes: 15 });
   return (
-    <>
+    <div className="home">
       <CityMap />
-      <Briefing weather={weather.data} />
-      <HourStrip weather={weather.data} />
-      <div className="grid">
-        <WeatherCard weather={weather.data} error={weather.error} />
-        <Tasks />
-        <BusinessGlance />
-        <Projects />
-        <FinanceGlance />
+      <div className="home-main">
+        <Briefing weather={weather.data} />
+        <HourStrip weather={weather.data} />
+        <div className="grid">
+          <WeatherCard weather={weather.data} error={weather.error} />
+          <Tasks />
+          <BusinessGlance />
+          <Projects />
+          <FinanceGlance />
+        </div>
       </div>
-    </>
+    </div>
   );
 }

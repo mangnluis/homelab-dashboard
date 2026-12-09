@@ -69,3 +69,21 @@ export function useHashTab(defaultTab) {
   });
   return tab;
 }
+
+/** Requête média suivie en direct (change sans remonter les composants). */
+export function useMedia(query) {
+  const get = () => typeof matchMedia === "function" && matchMedia(query).matches;
+  const [match, setMatch] = useState(get);
+  useEffect(() => {
+    const mq = matchMedia(query);
+    const on = () => setMatch(mq.matches);
+    on();
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, [query]);
+  return match;
+}
+
+/** Téléphone à l'horizontale : peu de hauteur (même requête que le CSS). */
+export const LANDSCAPE_PHONE = "(orientation: landscape) and (max-height: 500px)";
+export const useLandscapePhone = () => useMedia(LANDSCAPE_PHONE);

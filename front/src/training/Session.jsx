@@ -181,75 +181,99 @@ function ExerciseScreen({ workout, item, items, sets, prevPerf, onRest, onNext, 
 
   return (
     <section className="ex-screen" aria-label={exercise?.name}>
-      <header className="ex-head">
-        <div className="stack">
-          <span className="muted small">
-            Exercice {items.indexOf(item) + 1}/{items.length}
-            {superset && <> · <Link2 size={12} aria-hidden="true" /> superset avec {superset}</>}
-          </span>
-          <h2 className="ex-name">{exercise?.name || "Exercice inconnu"}</h2>
-          <span className="ex-presc">
-            {cardio
-              ? [item.duration_min && `${item.duration_min} min`, item.distance_km && `${item.distance_km} km`, item.intensity, item.mode, item.intervals].filter(Boolean).join(" · ")
-              : [item.sets && `${item.sets} × ${fmtRange(item.reps_min, item.reps_max)}`, item.rpe && `RPE ${fmtKg(item.rpe)}`, item.rest_s && `repos ${fmtRest(item.rest_s)}`].filter(Boolean).join(" · ")}
-          </span>
-        </div>
-        <button type="button" className="ghost icon" aria-label="Options de l'exercice" onClick={() => setMenu(true)}><MoreHorizontal size={22} /></button>
-      </header>
+      {/* deux colonnes en paysage (saisie | semaine précédente) ; en portrait,
+          .ex-side est masqué et la ligne « avant » reste au-dessus des séries */}
+      <div className="ex-main">
+        <header className="ex-head">
+          <div className="stack">
+            <span className="muted small">
+              Exercice {items.indexOf(item) + 1}/{items.length}
+              {superset && <> · <Link2 size={12} aria-hidden="true" /> superset avec {superset}</>}
+            </span>
+            <h2 className="ex-name">{exercise?.name || "Exercice inconnu"}</h2>
+            <span className="ex-presc">
+              {cardio
+                ? [item.duration_min && `${item.duration_min} min`, item.distance_km && `${item.distance_km} km`, item.intensity, item.mode, item.intervals].filter(Boolean).join(" · ")
+                : [item.sets && `${item.sets} × ${fmtRange(item.reps_min, item.reps_max)}`, item.rpe && `RPE ${fmtKg(item.rpe)}`, item.rest_s && `repos ${fmtRest(item.rest_s)}`].filter(Boolean).join(" · ")}
+            </span>
+          </div>
+          <button type="button" className="ghost icon" aria-label="Options de l'exercice" onClick={() => setMenu(true)}><MoreHorizontal size={22} /></button>
+        </header>
 
-      {(exercise?.notes || item.note) && !notesOpen && (
-        <button type="button" className="ex-notes" onClick={() => setNotesOpen(true)}>
-          <NotebookPen size={16} aria-hidden="true" />
-          <span>{[item.note, exercise?.notes].filter(Boolean).join(" · ")}</span>
-        </button>
-      )}
-      {notesOpen && exercise && (
-        <NotesEditor exercise={exercise} onClose={() => setNotesOpen(false)} />
-      )}
+        {(exercise?.notes || item.note) && !notesOpen && (
+          <button type="button" className="ex-notes" onClick={() => setNotesOpen(true)}>
+            <NotebookPen size={16} aria-hidden="true" />
+            <span>{[item.note, exercise?.notes].filter(Boolean).join(" · ")}</span>
+          </button>
+        )}
+        {notesOpen && exercise && (
+          <NotesEditor exercise={exercise} onClose={() => setNotesOpen(false)} />
+        )}
 
-      {prevPerf && (
-        <p className="prev-line muted small">
-          <History size={14} aria-hidden="true" /> {fmtShortDay(prevPerf.workout.day)}{prevPerf.workout.day_estimated ? " (date estimée)" : ""} :{" "}
-          {prevSets.map(fmtSet).join(", ")}
-        </p>
-      )}
+        {prevPerf && (
+          <p className="prev-line muted small">
+            <History size={14} aria-hidden="true" /> {fmtShortDay(prevPerf.workout.day)}{prevPerf.workout.day_estimated ? " (date estimée)" : ""} :{" "}
+            {prevSets.map(fmtSet).join(", ")}
+          </p>
+        )}
 
-      <ol className="sets">
-        {Array.from({ length: count }, (_, i) => {
-          const done = mySets[i];
-          const prev = prevSets[i] || prevSets[prevSets.length - 1];
-          const isActive = active === i;
-          return (
-            <li key={done?.id || `todo-${i}`} className={`set ${done ? "done" : ""} ${isActive ? "active" : ""}`}>
-              <button type="button" className="set-line" onClick={() => setActive(isActive ? null : i)} aria-expanded={isActive}>
-                <span className="set-num">{i + 1}</span>
-                <span className="set-val">
-                  {done ? fmtSet(done) : <span className="muted">{prevSets[i] ? fmtSet(prevSets[i]) : "à faire"}</span>}
-                  {done?.comment && <span className="muted small set-c">{done.comment}</span>}
-                </span>
-                {done && <Trend value={progress[i]} />}
-                {done ? <Check size={18} className="ink-good" aria-label="faite" /> : null}
-              </button>
-              {isActive && (
-                <SetEditor
-                  key={`${item.position}-${i}-${done?.updated_at || 0}`}
-                  item={item} exercise={exercise} setIndex={i} existing={done} prev={prev}
-                  workoutId={workout.id} onSaved={onSaved}
-                />
-              )}
-              {isActive && done && (
-                <button type="button" className="ghost danger small-btn" onClick={() => { remove("set", done.id); setActive(null); }}>
-                  <Trash2 size={14} />Supprimer cette série
+        <ol className="sets">
+          {Array.from({ length: count }, (_, i) => {
+            const done = mySets[i];
+            const prev = prevSets[i] || prevSets[prevSets.length - 1];
+            const isActive = active === i;
+            return (
+              <li key={done?.id || `todo-${i}`} className={`set ${done ? "done" : ""} ${isActive ? "active" : ""}`}>
+                <button type="button" className="set-line" onClick={() => setActive(isActive ? null : i)} aria-expanded={isActive}>
+                  <span className="set-num">{i + 1}</span>
+                  <span className="set-val">
+                    {done ? fmtSet(done) : <span className="muted">{prevSets[i] ? fmtSet(prevSets[i]) : "à faire"}</span>}
+                    {done?.comment && <span className="muted small set-c">{done.comment}</span>}
+                  </span>
+                  {done && <Trend value={progress[i]} />}
+                  {done ? <Check size={18} className="ink-good" aria-label="faite" /> : null}
                 </button>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-      <div className="row-between">
-        <button type="button" className="ghost" onClick={() => { setExtra(extra + 1); setActive(count); }}><Plus size={18} />Ajouter une série</button>
-        {active === null && mySets.length >= planned && <button type="button" onClick={onNext}>Suivant<ChevronRight size={18} /></button>}
+                {isActive && (
+                  <SetEditor
+                    key={`${item.position}-${i}-${done?.updated_at || 0}`}
+                    item={item} exercise={exercise} setIndex={i} existing={done} prev={prev}
+                    workoutId={workout.id} onSaved={onSaved}
+                  />
+                )}
+                {isActive && done && (
+                  <button type="button" className="ghost danger small-btn" onClick={() => { remove("set", done.id); setActive(null); }}>
+                    <Trash2 size={14} />Supprimer cette série
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ol>
+        <div className="row-between">
+          <button type="button" className="ghost" onClick={() => { setExtra(extra + 1); setActive(count); }}><Plus size={18} />Ajouter une série</button>
+          {active === null && mySets.length >= planned && <button type="button" onClick={onNext}>Suivant<ChevronRight size={18} /></button>}
+        </div>
       </div>
+
+      <aside className="ex-side" aria-label="Comparaison avec la dernière fois">
+        <h3 className="ex-side-h">
+          <History size={15} aria-hidden="true" />
+          {prevPerf ? <>Dernière fois · {fmtShortDay(prevPerf.workout.day)}{prevPerf.workout.day_estimated ? " (estimée)" : ""}</> : "Première fois"}
+        </h3>
+        <table className="ex-compare">
+          <thead><tr><th scope="col">#</th><th scope="col">Avant</th><th scope="col">Aujourd'hui</th><th scope="col"><span className="sr-only">Progression</span></th></tr></thead>
+          <tbody>
+            {Array.from({ length: Math.max(count, prevSets.length) }, (_, i) => (
+              <tr key={i} className={active === i ? "on" : ""}>
+                <th scope="row">{i + 1}</th>
+                <td className="muted">{prevSets[i] ? fmtSet(prevSets[i]) : "–"}</td>
+                <td>{mySets[i] ? fmtSet(mySets[i]) : <span className="muted">…</span>}</td>
+                <td>{mySets[i] && <Trend value={progress[i]} />}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </aside>
 
       {menu && (
         <Sheet title={exercise?.name || "Exercice"} onClose={() => setMenu(false)}>

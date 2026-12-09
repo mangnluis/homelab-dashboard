@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search, Table2, TrendingUp, Trophy } from "lucide-react";
 import { BarChart, LineChart } from "../components/charts.jsx";
+import { useLandscapePhone } from "../hooks";
 import ExercisePicker from "./ExercisePicker.jsx";
 import { WorkoutDateSheet } from "./Session.jsx";
 import { Chips, Empty } from "./ui.jsx";
@@ -15,6 +16,7 @@ const round1 = (v) => Math.round(v * 10) / 10;
 
 function ExerciseChart({ exercise, workouts, sets }) {
   const cardio = exercise.kind === "cardio";
+  const flat = useLandscapePhone(); // paysage : graphiques plus larges, moins hauts
   const [metric, setMetric] = useState(cardio ? "duration" : "maxLoad");
   useEffect(() => { setMetric(cardio ? "duration" : "maxLoad"); }, [exercise.id, cardio]);
   const history = useMemo(() => weeklyHistory(exercise.id, workouts, sets), [exercise.id, workouts, sets]);
@@ -54,10 +56,10 @@ function ExerciseChart({ exercise, workouts, sets }) {
       {metric === "volume" || metric === "duration" || metric === "distance" ? (
         <BarChart
           data={history.map((h, i) => ({ key: h.week, label: `Semaine du ${fmtDayMonth(h.week)}`, value: round1(h[metric]), highlight: i === history.length - 1 }))}
-          height={140} format={(v) => `${fmtKg(v)} ${unit}`} label={`${exercise.name} : ${metric}`}
+          height={flat ? 96 : 140} format={(v) => `${fmtKg(v)} ${unit}`} label={`${exercise.name} : ${metric}`}
         />
       ) : points.length > 1 ? (
-        <LineChart points={points} height={200} zeroBased={false} format={(v) => `${fmtKg(round1(v))} ${unit}`}
+        <LineChart points={points} height={flat ? 140 : 200} zeroBased={false} format={(v) => `${fmtKg(round1(v))} ${unit}`}
           formatTick={(v) => fmtKg(Math.round(v))} formatX={fmtDayMonth} ariaLabel={`${exercise.name} : ${metric}`} />
       ) : <p className="muted">Une seule semaine pour l'instant : la courbe viendra.</p>}
     </>

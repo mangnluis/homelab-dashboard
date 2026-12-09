@@ -152,7 +152,7 @@ h1, h2, h3 { font-stretch: 112%; letter-spacing: -0.015em; }
   .shell { display: grid; grid-template-columns: 220px 1fr; }
   .tabs-bottom { display: none; }
   .rail {
-    display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh;
+    display: flex; flex-direction: column; gap: 4px; position: sticky; top: 0; height: 100vh; height: 100dvh;
     padding: 24px 14px; border-right: 1px solid var(--line); background: var(--surface);
   }
   .rail .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 22px; font-weight: 700; font-stretch: 118%; font-size: 1.05rem; }
@@ -582,3 +582,48 @@ button.secondary { background: var(--accent-soft); color: var(--accent); min-hei
 .masked-form p { margin: 0; }
 .head-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: inherit; }
 .tiles-link { color: inherit; text-decoration: none; }
+
+/* ==========================================================================
+   Téléphone à l'horizontale (peu de hauteur) : la barre d'onglets devient un
+   rail d'icônes à gauche, le contenu respecte l'encoche / Dynamic Island sur
+   le côté. Tout passe par le CSS : rien n'est remonté à la rotation (saisie
+   en cours, minuteur, carte conservés).
+   ========================================================================== */
+@media (orientation: landscape) and (max-height: 500px) {
+  :root { --rail-w: 64px; }
+  .tabs-bottom {
+    inset: 0 auto 0 0; width: calc(var(--rail-w) + env(safe-area-inset-left));
+    flex-direction: column; justify-content: center; gap: 2px;
+    padding: calc(6px + env(safe-area-inset-top)) 6px calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left));
+    border-top: 0; border-right: 1px solid var(--line);
+  }
+  .tabs-bottom a { flex: 0 0 auto; min-height: 50px; font-size: 0; gap: 0; justify-content: center; }
+  .tabs-bottom a.on { background: var(--accent-soft); }
+  .app {
+    max-width: none;
+    padding: calc(10px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right))
+             calc(16px + env(safe-area-inset-bottom)) calc(var(--rail-w) + 16px + env(safe-area-inset-left));
+  }
+  .header { margin-bottom: 8px; }
+  .header h1 { font-size: 1.2rem; }
+  .header .date { display: none; } /* la date est déjà dans le briefing ; ici chaque pixel de hauteur compte */
+
+  /* accueil : carte fixe à gauche, widgets à droite */
+  .home { display: grid; grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr); gap: 16px; align-items: start; }
+  .home .citymap {
+    position: sticky; top: 0; height: 100vh; height: 100dvh;
+    margin: calc(-10px - env(safe-area-inset-top)) 0 calc(-16px - env(safe-area-inset-bottom)) -16px;
+  }
+  .home .citymap-fade {
+    background:
+      linear-gradient(to left, var(--paper) 2%, color-mix(in srgb, var(--paper) 40%, transparent) 22%, transparent 45%),
+      linear-gradient(to top, var(--paper) 4%, color-mix(in srgb, var(--paper) 50%, transparent) 30%, transparent 55%);
+  }
+  .home .citymap-title { bottom: calc(18px + env(safe-area-inset-bottom)); left: 18px; }
+  .home .citymap-title h2 { font-size: clamp(2rem, 6vw, 3rem); }
+  .home .citymap-credit { bottom: calc(6px + env(safe-area-inset-bottom)); right: 22px; }
+  .home-main { min-width: 0; }
+  .home .brief { padding: 18px; }
+  .home .brief-lines li { font-size: 1.1rem; }
+  .home .grid { grid-template-columns: 1fr; }
+}
