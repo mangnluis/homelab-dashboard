@@ -8,7 +8,9 @@ import Contours from "../components/Contours.jsx";
 import Ring from "../components/Ring.jsx";
 import DayTheme from "../components/DayTheme.jsx";
 import { HourStrip, WeatherCard, WeatherIcon } from "../components/Weather.jsx";
-import { fmtEur, fmtHours, todayIso } from "../format";
+import { fmtHours, todayIso } from "../format";
+import { useMoney } from "../privacy";
+import PrivacyToggle from "../components/PrivacyToggle.jsx";
 
 const GYM_TONE = { green: "good", orange: "warning", red: "critical", unknown: "neutral" };
 
@@ -127,21 +129,26 @@ function BusinessGlance() {
 
 function FinanceGlance() {
   const { data } = useApi(() => api.financeSummary(), [], { refreshMinutes: 15 });
+  const money = useMoney();
   if (!data || !data.months.length) return null;
+  // Pas une seule grande ancre : le bouton œil ne peut pas être dans un lien
   return (
-    <a href="#finances" className="card card-link">
+    <section className="card card-link">
       <div className="card-head">
-        <h2><Wallet size={18} aria-hidden="true" />Finances</h2>
-        <ChevronRight size={18} className="muted" aria-hidden="true" />
-      </div>
-      <div className="tiles">
-        <div className="tile"><span>Patrimoine</span><strong>{fmtEur(data.latest_total)}</strong></div>
-        <div className="tile">
-          <span>Épargne par mois</span><strong>{fmtEur(data.monthly_saving)}</strong>
-          <span className="small">{{ accounts: "par compte", planned: "prévue", measured: "mesurée", simulated: "simulée", none: "à indiquer" }[data.saving_source]}</span>
+        <h2><a href="#finances" className="head-link"><Wallet size={18} aria-hidden="true" />Finances</a></h2>
+        <div className="row-end">
+          <PrivacyToggle />
+          <a href="#finances" className="muted" aria-label="Ouvrir Finances"><ChevronRight size={18} aria-hidden="true" /></a>
         </div>
       </div>
-    </a>
+      <a href="#finances" className="tiles tiles-link" tabIndex={-1}>
+        <div className="tile"><span>Patrimoine</span><strong>{money(data.latest_total)}</strong></div>
+        <div className="tile">
+          <span>Épargne par mois</span><strong>{money(data.monthly_saving)}</strong>
+          <span className="small">{{ accounts: "par compte", planned: "prévue", measured: "mesurée", simulated: "simulée", none: "à indiquer" }[data.saving_source]}</span>
+        </div>
+      </a>
+    </section>
   );
 }
 

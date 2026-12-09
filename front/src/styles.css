@@ -536,3 +536,12 @@ button.secondary { background: var(--accent-soft); color: var(--accent); min-hei
 .wx-range span { position: absolute; top: 0; bottom: 0; border-radius: 999px; background: var(--muted); opacity: .7; }
 .wx-hike { grid-column: 1 / -1; margin: 2px 0 0; justify-self: start; font-size: 0.8rem; padding: 3px 10px 3px 4px; }
 .wx-hike .status-icon { width: 18px; height: 18px; flex-basis: 18px; font-size: 0.7rem; }
+
+/* ---------- mode discret (finances) */
+.privacy-toggle { display: inline-flex; align-items: center; gap: 6px; min-width: 40px; min-height: 40px; justify-content: center; }
+.privacy-toggle.on { color: var(--accent); background: var(--accent-soft); }
+.header .privacy-toggle { flex: 0 0 auto; border-radius: 999px; }
+.masked-form { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; color: var(--muted); }
+.masked-form p { margin: 0; }
+.head-link { color: inherit; text-decoration: none; display: inline-flex; align-items: center; gap: inherit; }
+.tiles-link { color: inherit; text-decoration: none; }

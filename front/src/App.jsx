@@ -8,6 +8,7 @@ import Training from "./pages/Training.jsx";
 import DayTheme from "./components/DayTheme.jsx";
 import { start as startTraining, useTraining } from "./training/store.js";
 import { SyncBadge } from "./training/ui.jsx";
+import PrivacyToggle from "./components/PrivacyToggle.jsx";
 
 // Charge la copie locale de l'entraînement et la synchronise dès l'ouverture de
 // l'app (programme actif et dernières perfs prêts avant d'arriver à la salle)
@@ -57,6 +58,7 @@ export default function App() {
               <p className="date">{today} <DayTheme /></p>
             </div>
             {current.id === "training" && <SyncBadge />}
+            {current.id === "finances" && <PrivacyToggle withLabel />}
           </header>
         )}
         <Page key={current.id} />

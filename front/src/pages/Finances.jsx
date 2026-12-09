@@ -1,8 +1,9 @@
-import { Landmark, PenLine, Flag, PiggyBank, ArrowDownToLine } from "lucide-react";
+import { Landmark, PenLine, Flag, PiggyBank, ArrowDownToLine, EyeOff } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { useApi } from "../hooks";
-import { fmtEur, fmtMonth, parseAmount, todayIso } from "../format";
+import { fmtMonth, parseAmount, todayIso } from "../format";
+import { setAmountsHidden, useAmountsHidden, useMoney } from "../privacy";
 import { LineChart, ProgressBar } from "../components/charts.jsx";
 
 const KINDS = {
@@ -113,6 +114,7 @@ const fmtRate = (r) => (r == null ? "—" : `${rateFmt.format(r)} %`);
 
 /** Répartition de l'apport mensuel entre les comptes : chaque compte garde son taux. */
 function Contributions({ accounts, summary, onSaved }) {
+  const money = useMoney();
   const [values, setValues] = useState({});
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -152,7 +154,7 @@ function Contributions({ accounts, summary, onSaved }) {
     <form onSubmit={submit} noValidate className="stack gap">
       {summary?.saving_source === "planned" && (
         <p className="due-banner">
-          Ton épargne prévue de {fmtEur(summary.planned_monthly_saving)} / mois est pour l'instant répartie au prorata
+          Ton épargne prévue de {money(summary.planned_monthly_saving)} / mois est pour l'instant répartie au prorata
           des soldes. Indique ce que tu verses vraiment sur chaque compte pour des intérêts justes.
         </p>
       )}
@@ -165,12 +167,12 @@ function Contributions({ accounts, summary, onSaved }) {
                 <span>{a.name}</span>
                 <span className="muted small">
                   {fmtRate(a.annual_rate)}
-                  {b && <>, ≈ {fmtEur(b.interest_12m)} d'intérêts sur 12 mois</>}
-                  {b?.measured_contribution != null && <>, mesuré {fmtEur(b.measured_contribution)} / mois</>}
+                  {b && <>, ≈ {money(b.interest_12m)} d'intérêts sur 12 mois</>}
+                  {b?.measured_contribution != null && <>, mesuré {money(b.measured_contribution)} / mois</>}
                 </span>
                 {b?.full_month && (
                   <span className="small late">
-                    Plafond atteint vers {fmtMonth(b.full_month)} : {fmtEur(b.unplaced)} / mois à placer ailleurs
+                    Plafond atteint vers {fmtMonth(b.full_month)} : {money(b.unplaced)} / mois à placer ailleurs
                   </span>
                 )}
               </div>
@@ -186,11 +188,11 @@ function Contributions({ accounts, summary, onSaved }) {
         })}
       </ul>
       <div className="row-between contrib-total">
-        <span>Total <strong className="num-wide">{fmtEur(total)}</strong> / mois</span>
+        <span>Total <strong className="num-wide">{money(total)}</strong> / mois</span>
         <button type="submit" disabled={busy}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
       </div>
       {summary?.measured_saving != null && (
-        <p className="muted small">Épargne mesurée sur ton historique : {fmtEur(summary.measured_saving)} / mois.</p>
+        <p className="muted small">Épargne mesurée sur ton historique : {money(summary.measured_saving)} / mois.</p>
       )}
       {msg && <p className={`small ink-${msg.tone}`} role={msg.tone === "critical" ? "alert" : "status"}>{msg.text}</p>}
     </form>
@@ -199,6 +201,7 @@ function Contributions({ accounts, summary, onSaved }) {
 
 /** Une ligne de compte, avec édition du taux et du plafond. */
 function AccountRow({ account: a, balance, horizon, onRun }) {
+  const money = useMoney();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(null);
   const [err, setErr] = useState(null);
@@ -227,13 +230,13 @@ function AccountRow({ account: a, balance, horizon, onRun }) {
           <span>{a.name}</span>
           <span className="muted small">
             {KINDS[a.kind]}, {fmtRate(a.annual_rate)}
-            {a.ceiling != null && <>, plafond {fmtEur(a.ceiling)}</>}
+            {a.ceiling != null && <>, plafond {money(a.ceiling)}</>}
           </span>
         </div>
         <div className="stack right">
-          <strong className="small">{balance ? fmtEur(balance.balance) : "—"}</strong>
+          <strong className="small">{balance ? money(balance.balance) : "—"}</strong>
           {balance && a.active && (
-            <span className="muted small">{fmtEur(balance.projected_balance)} en {fmtMonth(horizon)}</span>
+            <span className="muted small">{money(balance.projected_balance)} en {fmtMonth(horizon)}</span>
           )}
         </div>
         <button className="ghost small" aria-expanded={open} onClick={() => (open ? setOpen(false) : edit())}>
@@ -275,8 +278,21 @@ function savingSub(s) {
   return "indique tes apports";
 }
 
+/** À la place d'un formulaire qui afficherait les montants en clair. */
+function MaskedForm() {
+  return (
+    <div className="masked-form">
+      <EyeOff size={20} aria-hidden="true" />
+      <p className="muted small">Montants masqués.</p>
+      <button type="button" className="secondary" onClick={() => setAmountsHidden(false)}>Afficher pour modifier</button>
+    </div>
+  );
+}
+
 // ------------------------------------------------------------------ page
 export default function Finances() {
+  const money = useMoney();
+  const hidden = useAmountsHidden();
   const [simulated, setSimulated] = useState("");
   const simulatedAmount = parseAmount(simulated);
   const simulatedInvalid = Number.isNaN(simulatedAmount);
@@ -329,29 +345,29 @@ export default function Finances() {
         {s && s.months.length > 0 ? (
           <>
             <div className="tiles four">
-              <div className="tile"><span>Total</span><strong>{fmtEur(s.latest_total)}</strong></div>
+              <div className="tile"><span>Total</span><strong>{money(s.latest_total)}</strong></div>
               <div className="tile">
                 <span>Apport / mois</span>
-                <strong>{fmtEur(s.monthly_saving)}</strong>
+                <strong>{money(s.monthly_saving)}</strong>
                 <span className={`small source-${s.saving_source}`}>{savingSub(s)}</span>
               </div>
               <div className="tile">
                 <span>Intérêts 12 mois</span>
-                <strong>{fmtEur(s.interest_12m)}</strong>
-                <span className="small">{fmtEur(s.interest_to_horizon)} d'ici {fmtMonth(s.horizon)}</span>
+                <strong>{money(s.interest_12m)}</strong>
+                <span className="small">{money(s.interest_to_horizon)} d'ici {fmtMonth(s.horizon)}</span>
               </div>
               <div className="tile"><span>Rendement moyen</span><strong>{fmtRate(s.weighted_rate)}</strong></div>
             </div>
             <LineChart
               points={s.months.map((m) => ({ x: m.month, y: m.total, projected: m.projected }))}
               refs={s.goals.map((g) => ({ y: g.target_amount, label: g.name }))}
-              format={fmtEur}
+              format={money}
               formatX={fmtMonth}
-              formatTick={(v) => (v >= 1000 ? `${Math.round(v / 1000)} k€` : `${Math.round(v)} €`)}
+              formatTick={(v) => (hidden ? "" : v >= 1000 ? `${Math.round(v / 1000)} k€` : `${Math.round(v)} €`)}
             />
             <label className="field inline">
               <span className="muted small">Simuler une épargne mensuelle de</span>
-              <input inputMode="decimal" placeholder={String(Math.round(s.monthly_saving))} value={simulated}
+              <input inputMode="decimal" placeholder={hidden ? "" : String(Math.round(s.monthly_saving))} value={simulated}
                 aria-invalid={simulatedInvalid || undefined}
                 onChange={(e) => setSimulated(e.target.value)} />
               <span className="muted small">€</span>
@@ -361,7 +377,7 @@ export default function Finances() {
               <p className="error" role="alert">« {simulated} » n'est pas un montant (ex. 500 ou 1 200,50 €).</p>
             )}
             <p className="muted small">
-              Pointillés : projection jusqu'à {fmtMonth(s.horizon)} avec {fmtEur(s.monthly_saving)} par mois
+              Pointillés : projection jusqu'à {fmtMonth(s.horizon)} avec {money(s.monthly_saving)} par mois
               ({SOURCE_LABEL[s.saving_source]}), intérêts calculés compte par compte avec leur taux.
             </p>
           </>
@@ -374,7 +390,7 @@ export default function Finances() {
         <div className="card-head">
           <h2><ArrowDownToLine size={18} aria-hidden="true" />Apports mensuels</h2>
         </div>
-        {active.length > 0 ? (
+        {hidden && active.length > 0 ? <MaskedForm /> : active.length > 0 ? (
           <Contributions accounts={active} summary={s} onSaved={() => { accounts.reload(); summary.reload(); }} />
         ) : (
           <p className="muted">Ajoute un compte pour répartir ton épargne.</p>
@@ -383,7 +399,7 @@ export default function Finances() {
 
       <section className="card">
         <div className="card-head"><h2><PenLine size={18} aria-hidden="true" />Saisie du mois</h2></div>
-        {active.length > 0 && snapshots.data ? (
+        {hidden && active.length > 0 ? <MaskedForm /> : active.length > 0 && snapshots.data ? (
           <MonthEntry accounts={active} snapshots={snapshots.data} onSaved={refresh} />
         ) : (
           <p className="muted">Commence par ajouter un compte ci-dessous.</p>
@@ -398,7 +414,7 @@ export default function Finances() {
               <div className="stack grow">
                 <div className="row-between">
                   <strong>{g.name}</strong>
-                  <span className="small">{fmtEur(g.target_amount)}</span>
+                  <span className="small">{money(g.target_amount)}</span>
                 </div>
                 <ProgressBar value={g.progress} tone={g.on_track ? "good" : "warning"} />
                 <span className="muted small">
