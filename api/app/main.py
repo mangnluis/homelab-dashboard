@@ -4,7 +4,7 @@ from fastapi import FastAPI
 
 from . import models, models_training  # noqa: F401  (enregistre les tables)
 from .db import SessionLocal, sync_schema
-from .routers import finance, garmin, leads, projects, sport, tasks, training, weather
+from .routers import finance, garmin, geo, leads, projects, sport, tasks, training, weather
 from .services.training import seed_library
 
 
@@ -34,3 +34,4 @@ app.include_router(leads.router)
 app.include_router(finance.router)
 app.include_router(weather.router)
 app.include_router(training.router)
+app.include_router(geo.router)

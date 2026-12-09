@@ -11,6 +11,7 @@ import { HourStrip, WeatherCard, WeatherIcon } from "../components/Weather.jsx";
 import { fmtHours, todayIso } from "../format";
 import { useMoney } from "../privacy";
 import PrivacyToggle from "../components/PrivacyToggle.jsx";
+import CityMap from "../components/CityMap.jsx";
 
 const GYM_TONE = { green: "good", orange: "warning", red: "critical", unknown: "neutral" };
 
@@ -156,6 +157,7 @@ export default function Home() {
   const weather = useApi(() => api.weather(), [], { refreshMinutes: 15 });
   return (
     <>
+      <CityMap />
       <Briefing weather={weather.data} />
       <HourStrip weather={weather.data} />
       <div className="grid">

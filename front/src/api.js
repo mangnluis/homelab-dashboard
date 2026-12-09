@@ -67,4 +67,5 @@ export const api = {
 
   // Météo
   weather: () => request("/weather"),
+  geoCity: (lat, lon) => request(`/geo/city?lat=${lat}&lon=${lon}`),
 };

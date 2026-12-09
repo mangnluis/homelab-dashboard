@@ -93,7 +93,7 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 
 | Onglet | Contenu |
 |---|---|
-| **Accueil** | Briefing (météo en une phrase, alerte pluie vers 20-21 h si une séance de salle est prévue), bande météo des 12 prochaines heures, carte météo 7 jours avec verdict rando du week-end, tâches, actions business dues, projets dev, patrimoine |
+| **Accueil** | Carte 3D de la ville (MapLibre + OpenFreeMap, position arrondie à ~1 km, Paris par défaut), briefing (météo en une phrase, alerte pluie vers 20-21 h si une séance de salle est prévue), bande météo des 12 prochaines heures, carte météo 7 jours avec verdict rando du week-end, tâches, actions business dues, projets dev, patrimoine |
 | **Santé** | Training Readiness + facteurs, insights auto, calendrier annuel façon GitHub (vue Forme ou Salle, séries en cours et record), sommeil (score, phases, régularité, dette, effet des séances du soir), horloge du sommeil (coucher → lever sur 30 nuits, médiane, plage cible), VFC vs plage habituelle, FC repos, Body Battery, SpO2, charge (aiguë/chronique, ratio, zones cardio, training effect), course (VO2 max, prédictions, records, endurance/hill score, âge physique), activité (pas, minutes intensives OMS), salle, rando |
 | **Business** | Pipeline de leads (statuts, prochaine action, historique), recherche d'agences via l'API Recherche d'entreprises (data.gouv), API d'import `POST /api/leads/ingest` |
 | **Finances** | Saisie mensuelle des soldes (montants à la française : « 1 200 », « 1 200,50 € »), épargne mensuelle prévue (utilisée tant qu'il y a moins de 3 mois saisis) puis mesurée, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
