@@ -1,10 +1,11 @@
-import { Briefcase, Dumbbell, HeartPulse, House, Mountain, Wallet } from "lucide-react";
+import { Briefcase, Dumbbell, HeartPulse, House, Mountain, Newspaper, Wallet } from "lucide-react";
 import { useHashTab } from "./hooks";
 import Home from "./pages/Home.jsx";
 import Sport from "./pages/Sport.jsx";
 import Business from "./pages/Business.jsx";
 import Finances from "./pages/Finances.jsx";
 import Training from "./pages/Training.jsx";
+import Veille from "./pages/Veille.jsx";
 import DayTheme from "./components/DayTheme.jsx";
 import { start as startTraining, useTraining } from "./training/store.js";
 import { SyncBadge } from "./training/ui.jsx";
@@ -20,6 +21,7 @@ const TABS = [
   { id: "training", label: "Entraînement", short: "Muscu", Icon: Dumbbell, Page: Training },
   { id: "business", label: "Business", Icon: Briefcase, Page: Business },
   { id: "finances", label: "Finances", Icon: Wallet, Page: Finances },
+  { id: "veille", label: "Veille", Icon: Newspaper, Page: Veille },
 ];
 
 const today = new Date().toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" });

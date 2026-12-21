@@ -65,6 +65,9 @@ export const api = {
   financeSettings: () => request("/finance/settings"),
   saveFinanceSettings: (data) => request("/finance/settings", json("PUT", data)),
 
+  // Veille
+  veille: () => request("/veille"),
+
   // Météo
   weather: () => request("/weather"),
   geoCity: (lat, lon) => request(`/geo/city?lat=${lat}&lon=${lon}`),
