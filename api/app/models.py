@@ -281,3 +281,17 @@ class FinanceSettings(Base):
     # Épargne mensuelle prévue : utilisée pour la projection tant que l'historique
     # compte moins de MIN_HISTORY_MONTHS mois (l'écart entre mois n'est pas fiable)
     planned_monthly_saving: Mapped[float | None] = mapped_column(Float, default=None)
+
+
+# ---------------------------------------------------------------- Veille
+class VeillePick(Base):
+    """Outil proposé un jour donné. L'historique évite de reproposer le même."""
+
+    __tablename__ = "veille_picks"
+    __table_args__ = (UniqueConstraint("day", "category"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    day: Mapped[date] = mapped_column(Date, index=True)
+    category: Mapped[str] = mapped_column(String(20))
+    url: Mapped[str] = mapped_column(Text)
+    article: Mapped[dict] = mapped_column(JSON)

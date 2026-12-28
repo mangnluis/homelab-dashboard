@@ -97,7 +97,7 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 | **Santé** | Training Readiness + facteurs, insights auto, calendrier annuel façon GitHub (vue Forme ou Salle, séries en cours et record), sommeil (score, phases, régularité, dette, effet des séances du soir), horloge du sommeil (coucher → lever sur 30 nuits, médiane, plage cible), VFC vs plage habituelle, FC repos, Body Battery, SpO2, charge (aiguë/chronique, ratio, zones cardio, training effect), course (VO2 max, prédictions, records, endurance/hill score, âge physique), activité (pas, minutes intensives OMS), salle, rando |
 | **Business** | Pipeline de leads (statuts, prochaine action, historique), recherche d'agences via l'API Recherche d'entreprises (data.gouv), API d'import `POST /api/leads/ingest` |
 | **Finances** | Saisie mensuelle des soldes (montants à la française : « 1 200 », « 1 200,50 € »), épargne mensuelle prévue (utilisée tant qu'il y a moins de 3 mois saisis) puis mesurée, projection jusqu'à `FINANCE_HORIZON`, objectifs avec date estimée, simulation |
-| **Veille** | Deux articles par jour, un informatique (Next, Le Monde Informatique, IT-Connect) et un IA (Le Monde Informatique, ActuIA, Le Monde) : dernières 24 h, sujet repris par le plus de sources, puis le plus récent. Flux dans `api/app/services/veille.py` |
+| **Veille** | Deux outils à découvrir par jour, un informatique (JustGeek, Cachem, Belginux, puis Noted) et un IA (Product Hunt, BDM Outils, puis Show HN) : le plus récent jamais proposé, première source d'abord. Flux et filtres dans `api/app/services/veille.py` |
 
 **Couleur du jour** : l'accent de l'interface change chaque jour (lundi lac, mardi sapin, mercredi ocre, jeudi framboise, vendredi ardoise, samedi lavande, dimanche cuivre), en clair et en sombre, contraste ≥ 4.5:1 vérifié. Couleurs de statut et rampes des graphiques fixes.
 
@@ -115,7 +115,7 @@ Front sur http://localhost:5173, API sur http://localhost:8000/docs.
 - `GET /api/sport/calendar?metric=readiness|gym` : 365 jours, palier 0-4 par jour, séries.
 - `GET /api/sport/sleep-clock` : coucher/lever des 30 dernières nuits, médiane, plage cible.
 - `GET /api/weather` : météo actuelle, 12 h, 7 jours (cache 30 min ; 503 si Open-Meteo est injoignable sans cache).
-- `GET /api/veille` : les deux articles du jour (choisis une fois par jour, en mémoire ; 503 si aucun flux ne répond).
+- `GET /api/veille` : les deux outils du jour (un choix par jour, historique en base pour ne pas se répéter ; 503 si aucun flux ne répond et que l'historique est vide).
 - `GET/PUT /api/finance/settings` : épargne mensuelle prévue.
 
 L'historique de Training Readiness est remonté jusqu'à 1 an par le worker (`get_training_readiness_range`, blocs de 28 jours, 3 blocs par heure).

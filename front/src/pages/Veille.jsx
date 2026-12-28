@@ -1,11 +1,11 @@
-import { Cpu, ExternalLink, Sparkles } from "lucide-react";
+import { ExternalLink, Sparkles, Wrench } from "lucide-react";
 import { api } from "../api";
 import { useApi } from "../hooks";
 import { SkeletonGrid } from "../components/Skeleton.jsx";
 
 const CATEGORIES = [
-  { id: "info", label: "Informatique", Icon: Cpu },
-  { id: "ia", label: "Intelligence artificielle", Icon: Sparkles },
+  { id: "info", label: "Outil informatique", Icon: Wrench },
+  { id: "ia", label: "Outil IA", Icon: Sparkles },
 ];
 
 const fmtPublished = (iso) =>
@@ -18,19 +18,19 @@ function Article({ label, Icon, article }) {
       {article ? (
         <>
           <h3><a href={article.url} target="_blank" rel="noopener noreferrer">{article.title}</a></h3>
-          <p className="muted small">{article.source}, {fmtPublished(article.published_at)}</p>
+          <p className="muted small">{article.source}{article.lang === "en" ? " (en anglais)" : ""}, {fmtPublished(article.published_at)}</p>
           {article.summary && <p>{article.summary}</p>}
           <a className="article-more" href={article.url} target="_blank" rel="noopener noreferrer"
-            aria-label={`Lire l'article : ${article.title}`}>
-            Lire l'article <ExternalLink size={16} aria-hidden="true" />
+            aria-label={`Découvrir l'outil : ${article.title}`}>
+            Découvrir l'outil <ExternalLink size={16} aria-hidden="true" />
           </a>
         </>
-      ) : <p className="empty">Pas d'article pour l'instant, les flux ne répondent pas.</p>}
+      ) : <p className="empty">Pas d'outil à proposer pour l'instant.</p>}
     </section>
   );
 }
 
-/** Veille : un article informatique et un article IA, choisis chaque jour par l'API. */
+/** Veille : un outil informatique et un outil IA, choisis chaque jour par l'API. */
 export default function Veille() {
   const { data, error, loading } = useApi(() => api.veille(), [], { refreshMinutes: 30 });
   if (loading) return <SkeletonGrid cards={2} />;
